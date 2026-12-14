@@ -1,0 +1,14 @@
+{
+  "name": "radar-business-ecosystem",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Fondasi portal RADAR Business Ecosystem (prototipe + migration Supabase aditif). Tanpa dependency runtime.",
+  "scripts": {
+    "seed": "node tools/gen-seed.js",
+    "build": "node portal/build.js",
+    "test:js": "node --test tests/entitlements.test.js",
+    "test:sql": "bash supabase/tests/run.sh",
+    "test:ui": "node portal/build.js && python3 tests/ui_test.py",
+    "serve": "python3 -m http.server 8080 --directory portal/dist"
+  }
+}
