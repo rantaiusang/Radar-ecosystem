@@ -175,3 +175,57 @@ table.t tr:last-child td{border-bottom:0}
   .kpi .value{font-size:1.35rem}
   h1{font-size:1.4rem}
 }
+
+/* ===== Radar Nota (modul internal) ===== */
+.nota-tabs{overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch;margin-bottom:14px}
+.nota-actions{gap:8px}
+textarea.input{width:100%;resize:vertical;font:inherit}
+table.t{width:100%;border-collapse:collapse;font-size:.92rem}
+table.t th{text-align:left;color:var(--muted);font-weight:600;font-size:.78rem;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.t td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t tr:last-child td{border-bottom:0}
+table.t td.actions{text-align:right;white-space:nowrap}
+.nota-item{display:grid;grid-template-columns:minmax(0,1fr) 70px 80px;grid-template-areas:"n n x" "q u p" "s s s";gap:8px;padding:10px 0;border-bottom:1px dashed var(--line);align-items:end}
+.nota-item .nota-line{text-align:right;font-weight:600}
+.nota-item .btn{align-self:start}
+@media(min-width:720px){.nota-item{grid-template-columns:minmax(0,2.2fr) 80px 90px 130px 130px 40px;grid-template-areas:"n q u p s x";align-items:start}}
+@media(max-width:640px){
+  table.t thead{display:none}
+  table.t,table.t tbody,table.t tr,table.t td{display:block;width:100%}
+  table.t tr{padding:8px 0;border-bottom:1px solid var(--line)}
+  table.t td{border:0;padding:2px 0}
+  table.t td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:.78rem}
+  table.t td.actions{text-align:left;padding-top:6px}
+}
+/* kertas dokumen: selalu terang agar sama dengan hasil cetak */
+.paper-wrap{overflow-x:auto;padding:4px}
+.doc{background:#fff;color:#161a24;border-radius:10px;padding:28px;max-width:794px;margin:0 auto;font:14px/1.5 var(--font);box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.doc h2{font-size:1.4rem;letter-spacing:.04em;margin:0}
+.doc-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:2px solid #161a24;padding-bottom:12px;margin-bottom:14px}
+.doc-title{text-align:right}.doc-no{font-family:var(--mono);font-weight:700}
+.doc-biz strong{font-size:1.1rem}
+.doc-meta{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.doc-meta span{display:block;color:#5b6377;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em}
+.doc-items,.doc-totals{width:100%;border-collapse:collapse}
+.doc-items th{background:#eef1f6;text-align:left;padding:6px 8px;font-size:.8rem}
+.doc-items td{padding:6px 8px;border-bottom:1px solid #e3e7ef}
+.doc .r{text-align:right}
+.doc-totals{width:auto;margin:10px 0 0 auto;min-width:260px}.doc-totals td{padding:3px 8px}
+.doc-totals tr:last-child td{font-weight:700;font-size:1.05rem;border-top:2px solid #161a24}
+.doc-kw>div{margin:6px 0}.doc-kw span{display:block;color:#5b6377;font-size:.78rem}
+.doc-kw em{font-style:italic;border-bottom:1px dotted #5b6377}
+.doc-notes{margin-top:12px;font-size:.9rem}
+.doc-sign{display:flex;justify-content:space-between;gap:24px;margin-top:34px;text-align:center}
+.doc-sign>div{flex:1}.doc-sign i{display:block;height:54px;border-bottom:1px solid #161a24;margin:6px 14px}
+.doc-foot{margin-top:18px;padding-top:10px;border-top:1px solid #e3e7ef;color:#5b6377;font-size:.82rem;text-align:center}
+.doc-status{text-align:right}
+/* cetak / simpan PDF */
+#nota-print{display:none}
+@media print{
+  body.printing #root{display:none!important}
+  body.printing::before,body.printing::after{display:none!important}
+  body.printing{background:#fff!important}
+  body.printing #nota-print{display:block!important}
+  body.printing .doc{box-shadow:none;border-radius:0;padding:0;max-width:none}
+  @page{size:A4;margin:14mm}
+}
