@@ -55,7 +55,8 @@ test('status Premium dibaca hanya-baca: aktif / kedaluwarsa / dibatalkan / tak d
   assert.equal(await prem([{ status: 'active', current_period_end: past }], L), false);
   assert.equal(await prem([{ status: 'canceled', current_period_end: future }], L), false);
   assert.equal(await prem([], L), false);
-  assert.equal(await prem([{ status: 'active', current_period_end: future }], undefined), null, 'tanpa pemetaan kolom = tidak diketahui, bukan ditebak');
+  assert.equal(await prem([{ status: 'active', current_period_end: future }], undefined), true, 'tanpa config: kolom dikenali dari baris nyata (kolom ada di server), nilai aktif dari daftar kandidat');
+  assert.equal(await prem([{ foo: 'x', bar: 1 }], undefined), null, 'kolom status tidak dikenali = tidak diketahui, bukan ditebak');
   assert.equal(await prem([{ status: 'active' }], { statusColumn: 'status', activeValues: ['active'] }), true);
 });
 
