@@ -1,9 +1,4 @@
 
-cd ~/Radar-ecosystem
-
-cp portal/build.js portal/build.js.backup
-
-cat > portal/build.js <<'EOF'
 #!/usr/bin/env node
 // Build portal RADAR Business Ecosystem dengan Supabase.
 // Tidak memasukkan adapter demo ke dalam build produksi.
@@ -38,7 +33,7 @@ ${r('src/styles.css')}
 <body>
 <div id="root"><noscript>Portal memerlukan JavaScript.</noscript></div>
 <script>
-${js.replace(/<\\/script/gi, '<\\\\/script')}
+${js.replace(/<\/script/gi, '<\\/script')}
 </script>
 </body>
 </html>`;
@@ -51,6 +46,3 @@ console.log(
   path.join('portal', 'dist', 'index.html'),
   (html.length / 1024).toFixed(1) + ' KB'
 );
-EOF
-
-node portal/build.js
