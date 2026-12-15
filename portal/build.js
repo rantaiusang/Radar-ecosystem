@@ -2,7 +2,7 @@
 // Menggabungkan portal menjadi satu file portal/dist/index.html (tanpa dependency, tanpa jaringan).
 const fs = require('fs'), path = require('path');
 const r = p => fs.readFileSync(path.join(__dirname, p), 'utf8');
-const js = [r('../packages/entitlements/index.js'), r('src/config.js'), r('src/adapter-mock.js'), r('src/app.js')].join('\n;\n');
+const js = [r('../packages/entitlements/index.js'), r('src/config.js'), r('src/adapter-mock.js'), r('src/adapter-supabase.js'), r('src/app.js')].join('\n;\n');
 const html = `<!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
