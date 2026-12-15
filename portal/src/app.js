@@ -1,7 +1,13 @@
 (function () {
   'use strict';
   const E = window.RadarEnt; let D = window.RadarData;
-  // Radar Nota berjalan sebagai modul internal di portal ini.
+  const CONFIG = Object.assign({ notaUrl: '', orgHint: false }, window.RADAR_CONFIG || {});
+  /** Tautan ke Radar Nota. Parameter organisasi hanya hint opsional (mati secara default), bukan autentikasi. */
+  function notaHref() {
+    if (!CONFIG.notaUrl) return '';
+    if (!CONFIG.orgHint || !st.orgId) return CONFIG.notaUrl;
+    try { const u = new URL(CONFIG.notaUrl); u.searchParams.set('radar_org', st.orgId); return u.toString(); } catch (e) { return CONFIG.notaUrl; }
+  }
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtN = n => n === null ? 'Tanpa batas' : Number(n).toLocaleString('id-ID');
@@ -34,21 +40,66 @@
   const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k] || IC.grid}"/></svg>`;
 
   const st = { user: null, orgs: [], orgId: null, org: null, ent: null, page: 'dashboard', orgTab: 'members', catFilter: 'all',
-    overlay: null, toast: null, onbDismissed: false, notaPreview: null, authMode: 'login', authBusy: false };
+    overlay: null, toast: null, onbDismissed: false, authMode: 'login', authBusy: false, authMessage: '' };
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
   const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
   const usedUsers = () => (st.org && Array.isArray(st.org.members)) ? st.org.members.length : 0;
   const isUmkm = () => !!(st.org && st.org.segment === 'umkm');
 
+  function getAdapter() {
+    D = window.RadarData || D;
+    return D;
+  }
+
+  async function dbLogin({ email, password, name }) {
+    const ad = getAdapter();
+    if (!ad) throw new Error('Koneksi database belum tersedia.');
+    const fn = ad.login || ad.signIn || ad.signInWithPassword;
+    if (typeof fn !== 'function') throw new Error('belum_diimplementasikan');
+    const res = await fn.call(ad, { email, password, name });
+    return (res && res.user) || res || null;
+  }
+
+  async function dbRegister({ name, email, password }) {
+    const ad = getAdapter();
+    if (!ad) throw new Error('Koneksi database belum tersedia.');
+    const fn = ad.register || ad.signUp;
+    if (typeof fn !== 'function') throw new Error('belum_diimplementasikan');
+    const res = await fn.call(ad, { name, email, password });
+    return (res && res.user) || res || null;
+  }
+
+  async function dbResetPassword({ email }) {
+    const ad = getAdapter();
+    if (!ad) throw new Error('Koneksi database belum tersedia.');
+    const fn = ad.resetPassword || ad.sendPasswordReset;
+    if (typeof fn !== 'function') throw new Error('belum_diimplementasikan');
+    return await fn.call(ad, { email });
+  }
+
+  async function syncSession() {
+    const ad = getAdapter();
+    if (!ad) return;
+    if (typeof ad.getSession === 'function') {
+      const s = await ad.getSession();
+      st.user = (s && s.user) || null;
+    } else if (typeof ad.getUser === 'function') {
+      st.user = await ad.getUser();
+    }
+    if (st.user) await refresh();
+  }
+
   /* ---------- data ---------- */
   async function refresh() {
-    st.orgs = await D.listOrgs();
+    const ad = getAdapter();
+    if (!ad || typeof ad.listOrgs !== 'function') { st.orgs = []; st.org = null; st.ent = null; st.orgId = null; return; }
+    st.orgs = await ad.listOrgs();
     if (!st.orgs.length) { st.org = null; st.ent = null; st.orgId = null; return; }
     let saved = null; try { saved = localStorage.getItem('radar.org'); } catch (e) { /* abaikan */ }
     if (!st.orgs.some(o => o.id === st.orgId)) st.orgId = st.orgs.some(o => o.id === saved) ? saved : st.orgs[0].id;
-    st.org = await D.getOrg(st.orgId);
-    st.ent = E.resolve(st.org.sub, st.org.addons);
+    st.org = await ad.getOrg(st.orgId);
+    st.ent = E && st.org ? E.resolve(st.org.sub, st.org.addons) : null;
   }
   async function act(fn, okMsg) {
     try { await fn(); await refresh(); if (okMsg) toast(okMsg); } catch (e) { toast(ERR[e.message] || ('Gagal: ' + e.message), true); await refresh().catch(() => 0); }
@@ -78,7 +129,7 @@
 
   /* ---------- tampilan ---------- */
   const NAV = () => [
-    ['dashboard', 'Beranda', 'home'], ['nota', 'Radar Nota', 'nota'], ['catalog', 'Produk', 'grid'],
+    ['dashboard', 'Beranda', 'home'], ['catalog', 'Produk', 'grid'],
     ['org', st.org && isUmkm() ? 'Tim' : 'Organisasi', 'org'], ['billing', 'Langganan', 'card'], ['account', 'Akun', 'user']
   ];
 
@@ -86,12 +137,9 @@
     const root = $('#root');
     if (!root) return;
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
-    if (!st.org) { root.innerHTML = shell(typeof emptyOrgView === 'function' ? emptyOrgView() : ''); return bindAfter(); }
-    const pages = { dashboard: dashboardView, nota: notaView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
-    const pageFn = typeof pages[st.page] === 'function' ? pages[st.page] : (typeof dashboardView === 'function' ? dashboardView : null);
-    const bodyHtml = pageFn ? pageFn() : '';
-    const ovHtml = typeof overlayView === 'function' ? overlayView() : '';
-    root.innerHTML = shell(bodyHtml) + ovHtml + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
+    if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
+    const pages = { dashboard: dashboardView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
+    root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
     bindAfter();
   }
 
@@ -104,7 +152,7 @@
       <aside class="side"><div class="brand"><span class="logo"></span>RADAR</div>${side}<div class="grow"></div>
         <div class="me"><div class="row"><span class="avatar">${esc(initials(st.user.name))}</span><div style="min-width:0"><div style="font-weight:600">${esc(st.user.name)}</div><div class="muted" style="font-size:.8rem;overflow:hidden;text-overflow:ellipsis">${esc(st.user.email)}</div></div></div></div></aside>
       <div><div class="main">
-        <header class="top"><div class="brand" style="display:flex"><span class="logo"></span><span class="hide-d">RADAR</span></div><div class="spacer"></div>
+        <header class="top"><div class="brand" style="display:${'flex'}"><span class="logo"></span><span class="hide-d">RADAR</span></div><div class="spacer"></div>
           ${orgSel}
           <button class="iconbtn" data-act="open-search" aria-label="Cari (Ctrl+K)">${icon('search')}</button>
           <button class="iconbtn" data-act="open-notif" aria-label="Notifikasi${n ? ', ' + n + ' baru' : ''}">${icon('bell')}${n ? '<span class="dot"></span>' : ''}</button>
@@ -114,11 +162,12 @@
   }
 
   function loginView() {
-    const live = D.mode === 'supabase';
+    const ad = getAdapter();
+    const live = !!(ad && ad.mode === 'supabase');
     const mode = st.authMode || 'login';
-    const title = mode === 'register' ? 'Buat akun Radar' : mode === 'reset' ? 'Atur ulang kata sandi' : 'Masuk ke akun Anda';
-    const submit = mode === 'register' ? 'Daftar' : mode === 'reset' ? 'Kirim tautan reset' : (live ? 'Masuk' : 'Masuk ke mode demo');
-    const authTabs = live ? `<div class="row wrap" style="gap:8px"><button type="button" class="btn ${mode === 'login' ? 'primary' : ''}" data-act="auth-mode" data-mode="login">Masuk</button><button type="button" class="btn ${mode === 'register' ? 'primary' : ''}" data-act="auth-mode" data-mode="register">Daftar</button></div>` : '';
+    const title = mode === 'register' ? 'Buat akun dari database' : mode === 'reset' ? 'Atur ulang kata sandi' : 'Masuk ke akun Anda';
+    const submit = mode === 'register' ? 'Daftar akun' : mode === 'reset' ? 'Kirim tautan reset' : (live ? 'Masuk' : 'Masuk ke mode demo');
+    const authTabs = `<div class="row wrap" style="gap:8px"><button type="button" class="btn ${mode === 'login' ? 'primary' : ''}" data-act="auth-mode" data-mode="login">Masuk</button><button type="button" class="btn ${mode === 'register' ? 'primary' : ''}" data-act="auth-mode" data-mode="register">Daftar</button></div>`;
     return `<div class="login"><div class="box">
       <div class="brand" style="margin-bottom:26px"><span class="logo"></span>RADAR BUSINESS ECOSYSTEM</div>
       <h1 style="font-size:2rem">One Ecosystem.<br><span class="gradtext">Every Business Operation.</span></h1>
@@ -127,171 +176,9 @@
         <h2>${title}</h2>
         ${authTabs}
         ${mode === 'register' ? `<div class="field"><label for="auth-name">Nama lengkap</label><input id="auth-name" class="input" type="text" autocomplete="name" minlength="2" maxlength="120" placeholder="Nama Anda" required></div>` : ''}
-        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" placeholder="nama@email.com" required></div>
+        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" value="${!live && mode === 'login' ? 'andi@contoh.id' : ''}" placeholder="nama@email.com" required></div>
         ${mode !== 'reset' ? `<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" minlength="6" placeholder="Minimal 6 karakter" required></div>` : ''}
         ${mode === 'register' ? `<div class="field"><label for="pw2">Ulangi kata sandi</label><input id="pw2" class="input" type="password" autocomplete="new-password" minlength="6" placeholder="Ulangi kata sandi" required></div>` : ''}
         <div id="auth-inline-message" class="notice warn" role="alert" aria-live="assertive" style="display:none"></div>
         <button class="btn primary block" type="submit" ${st.authBusy ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
-        ${live && mode === 'login' ? `<button type="button" class="btn ghost block" data-act="auth-mode" data-mode="reset">Lupa kata sandi?</button><p class="muted" style="font-size:.84rem;text-align:center">Belum punya akun? <button type="button" class="btn ghost sm" data-act="auth-mode" data-mode="register">Daftar di sini</button></p>` : ''}
-        ${live && mode !== 'login' ? `<p class="muted" style="font-size:.84rem;text-align:center">Sudah punya akun? <button type="button" class="btn ghost sm" data-act="auth-mode" data-mode="login">Kembali masuk</button></p>` : ''}
-        ${!live ? '<div class="notice info">Mode demo aktif karena konfigurasi Supabase belum tersedia. Daftar dan reset password hanya tersedia setelah koneksi Supabase aktif.</div>' : '<div class="notice info">Gunakan akun Supabase yang sama dengan Radar Nota. Jika konfirmasi email aktif, periksa kotak masuk setelah mendaftar.</div>'}
-        ${window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}).</div>` : ''}
-        ${st.authMessage ? `<div class="notice info" role="status">${esc(st.authMessage)}</div>` : ''}
-      </form>
-      <div class="chips"><span class="badge">UMKM</span><span class="badge">Business</span><span class="badge">Corporate</span></div>
-    </div></div>`;
-  }
-
-  /* ---------- Radar Nota: modul internal tahap awal ---------- */
-  function notaView() {
-    const p = st.notaPreview;
-    const today = new Date();
-    const dateValue = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
-    const money = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
-    const preview = p ? (() => {
-      const subtotal = Number(p.qty || 0) * Number(p.price || 0);
-      const total = Math.max(0, subtotal - Number(p.discount || 0) + Number(p.fee || 0));
-      const remaining = Math.max(0, total - Number(p.paid || 0));
-      return `<section class="card nota-print-area" style="background:#fff;color:#182536;border-color:#dce3eb;padding:24px">
-        <div class="row between wrap"><div><div style="font-size:.76rem;letter-spacing:.12em;color:#64748b">RADAR BUSINESS ECOSYSTEM</div><h2 style="color:#182536;margin-top:6px">${esc(p.type)}</h2></div><span class="badge">${esc(p.date)}</span></div>
-        <div style="border-top:2px solid #1e293b;margin:18px 0"></div>
-        <div class="grid g2" style="gap:12px"><div><div style="color:#64748b;font-size:.78rem">DARI</div><strong>${esc(p.business || 'Nama usaha')}</strong></div><div><div style="color:#64748b;font-size:.78rem">KEPADA</div><strong>${esc(p.customer || 'Pelanggan')}</strong></div></div>
-        <div style="overflow-x:auto;margin-top:22px"><table class="t"><thead><tr><th>Barang / jasa</th><th>Qty</th><th>Harga</th><th>Total</th></tr></thead><tbody><tr><td>${esc(p.item)}</td><td>${p.qty}</td><td>${money(p.price)}</td><td>${money(subtotal)}</td></tr></tbody></table></div>
-        <div style="max-width:300px;margin:18px 0 0 auto" class="stack">
-          <div class="row between"><span>Subtotal</span><strong>${money(subtotal)}</strong></div>
-          <div class="row between"><span>Diskon</span><strong>${money(p.discount)}</strong></div>
-          <div class="row between"><span>Biaya tambahan</span><strong>${money(p.fee)}</strong></div>
-          <div class="row between" style="border-top:1px solid #cbd5e1;padding-top:10px"><strong>Total</strong><strong>${money(total)}</strong></div>
-          <div class="row between"><span>Dibayar</span><strong>${money(p.paid)}</strong></div>
-          <div class="row between"><span>Sisa</span><strong>${money(remaining)}</strong></div>
-        </div>
-        <p style="margin-top:18px;color:#475569">Status: ${esc(p.payment)}</p>
-        ${p.notes ? `<p style="margin-top:10px;color:#475569">Catatan: ${esc(p.notes)}</p>` : ''}
-        <div style="border-top:1px solid #e2e8f0;margin-top:22px;padding-top:12px;color:#64748b;font-size:.78rem">Dokumen pratinjau Radar Business Ecosystem.</div>
-      </section>`;
-    })() : '';
-    return `<div class="page-head"><div><h1>Radar Nota</h1><p>Buat nota, kuitansi, invoice, dan tanda terima di dalam Radar Business Ecosystem.</p></div><span class="badge live">Modul internal</span></div>
-      <div class="notice info" style="margin-bottom:14px">Saat ini formulir membuat pratinjau dan mendukung cetak / Simpan PDF. Penyimpanan cloud dan riwayat transaksi belum diaktifkan.</div>
-      <div class="grid g2" style="align-items:start">
-        <section class="card">
-          <h2 style="margin-bottom:14px">Buat dokumen</h2>
-          <form data-form="nota-preview" class="stack" novalidate>
-            <div class="field"><label for="rn-type">Jenis dokumen</label><select id="rn-type" class="select"><option>Nota Penjualan</option><option>Kuitansi</option><option>Invoice</option><option>Tanda Terima</option></select></div>
-            <div class="field"><label for="rn-business">Nama usaha</label><input id="rn-business" class="input" maxlength="120" placeholder="Nama usaha Anda"></div>
-            <div class="field"><label for="rn-customer">Nama pelanggan</label><input id="rn-customer" class="input" maxlength="120" placeholder="Nama pelanggan"></div>
-            <div class="field"><label for="rn-date">Tanggal</label><input id="rn-date" class="input" type="date" value="${dateValue}" required></div>
-            <div class="field"><label for="rn-item">Nama barang / jasa</label><input id="rn-item" class="input" maxlength="160" placeholder="Contoh: Produk atau jasa" required></div>
-            <div class="form-row cols"><div class="field"><label for="rn-qty">Jumlah</label><input id="rn-qty" class="input" type="number" min="1" step="1" value="1" required></div><div class="field"><label for="rn-price">Harga satuan (Rp)</label><input id="rn-price" class="input" type="number" min="0" step="1" value="0" required></div></div>
-            <div class="form-row cols"><div class="field"><label for="rn-discount">Diskon (Rp)</label><input id="rn-discount" class="input" type="number" min="0" step="1" value="0"></div><div class="field"><label for="rn-fee">Biaya tambahan (Rp)</label><input id="rn-fee" class="input" type="number" min="0" step="1" value="0"></div></div>
-            <div class="field"><label for="rn-paid">Jumlah dibayar (Rp)</label><input id="rn-paid" class="input" type="number" min="0" step="1" value="0"></div>
-            <div class="field"><label for="rn-payment">Status pembayaran</label><select id="rn-payment" class="select"><option>Belum dibayar</option><option>Dibayar sebagian</option><option>Lunas</option></select></div>
-            <div class="field"><label for="rn-notes">Catatan (opsional)</label><textarea id="rn-notes" class="input" rows="3" maxlength="500" placeholder="Catatan transaksi"></textarea></div>
-            <button class="btn primary block" type="submit">Buat pratinjau dokumen</button>
-          </form>
-        </section>
-        <section class="stack" style="min-width:0">${preview || `<div class="card empty"><div class="picon">${icon('nota')}</div><h3>Pratinjau dokumen</h3><p>Isi formulir, lalu tekan “Buat pratinjau dokumen”.</p></div>`}
-          <div class="row wrap">${p ? `<button class="btn primary" data-act="nota-print">Cetak / Simpan PDF</button><button class="btn" data-act="nota-reset">Buat dokumen baru</button>` : ''}</div>
-        </section>
-      </div>`;
-  }
-
-  function orgView() {
-    const o = st.org, ent = st.ent;
-    const tabs = [['members', isUmkm() ? 'Anggota tim' : 'Anggota']];
-    if (!isUmkm()) tabs.push(['roles', 'Role dan akses'], ['structure', 'Cabang dan departemen']);
-    if (!tabs.some(t => t[0] === st.orgTab)) st.orgTab = 'members';
-    const tabHtml = tabs.length > 1 ? `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${st.orgTab === k}" data-act="org-tab" data-tab="${k}">${l}</button>`).join('')}</div>` : '';
-    const body = st.orgTab === 'roles' ? rolesTab() : st.orgTab === 'structure' ? structureTab() : membersTab();
-    return `<div class="page-head"><div><h1>${isUmkm() ? 'Tim' : 'Organisasi'}</h1><p>${esc(o.name)} · ${E.SEGMENTS[o.segment]} · ${usedUsers()} anggota</p></div></div>${o.legacy_only ? '<div class="notice warn" style="margin-bottom:14px">Fondasi organisasi (schema eco) belum diaktifkan di Supabase. Anggota tim, cabang, dan role belum tersedia; saat ini hanya akun Anda yang tampil.</div>' : ''}${tabHtml}${body}`;
-  }
-
-  function membersTab() {
-    const o = st.org, ent = st.ent, lim = ent.limits.users, manage = can('members.manage'), rolesOk = can('roles.manage');
-    const isOwner = o.role === 'owner';
-    const roleOpts = sel => E.ROLES.filter(r => r.key !== 'owner' || isOwner || sel === 'owner').map(r => `<option value="${r.key}" ${r.key === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
-    const full = lim !== null && usedUsers() >= lim;
-    const form = manage ? `<form class="card" data-form="add-member" novalidate><h3 style="margin-bottom:10px">Tambah anggota</h3>
-      <div class="form-row cols"><div class="field"><label for="am-e">Email</label><input id="am-e" class="input" type="email" inputmode="email" placeholder="nama@perusahaan.id" ${full ? 'disabled' : ''} required></div>
-      <div class="field"><label for="am-r">Role</label><select id="am-r" class="select" ${full ? 'disabled' : ''}>${roleOpts('employee')}</select></div>
-      <button class="btn primary" type="submit" ${full ? 'disabled' : ''}>Undang</button></div>
-      ${full ? `<div class="notice warn" style="margin-top:10px">Batas ${lim} pengguna paket ${esc(E.getPlan(ent.plan_key).name)} tercapai. <a href="#billing">Upgrade paket</a></div>` : `<p class="faint" style="font-size:.8rem;margin-top:8px">${usedUsers()} dari ${fmtN(lim)} pengguna terpakai.</p>`}</form>`
-      : `<div class="notice">Role Anda (${esc(E.getRole(o.role).name)}) tidak dapat mengelola anggota. Hubungi Owner atau Organization Admin.</div>`;
-    const rows = o.members.map(m => {
-      const self = m.user_id === 'u_me';
-      const roleCell = rolesOk && (m.role_key !== 'owner' || isOwner) ? `<select class="select" style="min-height:38px" data-act="role-change" data-user="${esc(m.user_id)}" aria-label="Role ${esc(m.name)}">${roleOpts(m.role_key)}</select>` : `<span class="badge vio">${esc(E.getRole(m.role_key).name)}</span>`;
-      const rm = manage && !self && (m.role_key !== 'owner' || isOwner) ? `<button class="btn danger sm" data-act="ask-remove" data-user="${esc(m.user_id)}" data-name="${esc(m.name)}">Keluarkan</button>` : '';
-      return `<tr><td class="who"><div class="row"><span class="avatar">${esc(initials(m.name))}</span><div style="min-width:0"><div style="font-weight:600">${esc(m.name)}${self ? ' <span class="faint">(Anda)</span>' : ''}</div><div class="muted" style="font-size:.82rem;overflow-wrap:anywhere">${esc(m.email)}</div></div></div></td>
-        <td data-label="Role">${roleCell}</td><td data-label="Status"><span class="badge ${m.status === 'active' ? 'live' : 'warn'}">${m.status === 'active' ? 'Aktif' : 'Diundang'}</span></td><td class="actions">${rm}</td></tr>`;
-    }).join('');
-    return `<div class="stack" style="gap:14px">${form}<div class="card"><table class="t"><thead><tr><th>Anggota</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
-  }
-
-  function rolesTab() {
-    const head = E.ROLES.map(r => `<th title="${esc(r.desc)}">${esc(r.name)}</th>`).join('');
-    const body = E.PERMISSIONS.map(p => `<tr><td>${esc(p.description)}<div class="faint mono" style="font-size:.72rem">${p.key}</div></td>${E.ROLES.map(r => `<td class="${r.perms.includes(p.key) ? 'y' : 'n'}" aria-label="${r.perms.includes(p.key) ? 'ya' : 'tidak'}">${r.perms.includes(p.key) ? '●' : '–'}</td>`).join('')}</tr>`).join('');
-    return `<div class="stack" style="gap:12px"><div class="notice info">Matriks ini adalah role dasar. Permission yang dapat dikonfigurasi per organisasi disiapkan pada tahap berikutnya; saat ini role bersifat tetap dan dicek di server melalui RLS.</div><div class="card matrix"><table><thead><tr><th>Permission</th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
-  }
-
-  function structureTab() {
-    const o = st.org, ent = st.ent, multi = E.hasFeature(ent, 'multi_branch'), manage = can('org.manage');
-    const lim = ent.limits.branches, full = lim !== null && o.branches.length >= lim;
-    const list = (arr, kind) => arr.length ? `<div class="stack" style="margin-top:10px">${arr.map(x => `<div class="row between"><span>${esc(x.name)}</span>${manage ? `<button class="btn ghost danger sm" data-act="rm-struct" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="Hapus ${esc(x.name)}">Hapus</button>` : ''}</div>`).join('')}</div>` : '';
-    const branchCard = !multi ? `<div class="empty"><div class="picon">${icon('org')}</div><h3>Multi-cabang belum tersedia di paket ${esc(E.getPlan(ent.plan_key).name)}</h3><p>Fitur ini tersedia mulai paket ${esc(E.getPlan(E.minPlanFor({ feature: 'multi_branch' })).name)}.</p><p style="margin-top:12px"><button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button></p></div>`
-      : `<div class="card"><div class="row between"><h3>Cabang</h3><span class="mono muted">${o.branches.length} / ${lim === null ? '∞' : lim}</span></div>${list(o.branches, 'branch') || '<p class="muted" style="margin-top:8px">Belum ada cabang.</p>'}
-        ${manage ? `<form data-form="add-branch" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="br">Nama cabang</label><input id="br" class="input" placeholder="Nama cabang" ${full ? 'disabled' : ''}></div><button class="btn primary" ${full ? 'disabled' : ''}>Tambah</button></form>${full ? `<p class="faint" style="font-size:.8rem;margin-top:8px">Batas cabang tercapai.</p>` : ''}` : ''}</div>`;
-    const deptCard = `<div class="card"><h3>Departemen</h3>${list(o.departments, 'department') || '<p class="muted" style="margin-top:8px">Belum ada departemen.</p>'}
-      ${manage ? `<form data-form="add-dept" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="dp">Nama departemen</label><input id="dp" class="input" placeholder="Nama departemen"></div><button class="btn primary">Tambah</button></form>` : ''}</div>`;
-    return `<div class="stack" style="gap:14px">${manage ? '' : '<div class="notice">Role Anda hanya dapat melihat struktur organisasi.</div>'}<div class="grid g2">${branchCard}${deptCard}</div></div>`;
-  }
-
-  function billingView() {
-    const o = st.org, ent = st.ent, plan = E.getPlan(ent.plan_key), left = E.daysLeft(o.sub), manage = can('billing.manage');
-    const stLabel = { active: 'Aktif', trialing: 'Uji coba', past_due: 'Pembayaran tertunda', canceled: 'Dibatalkan', expired: 'Kedaluwarsa' }[o.sub.status] || o.sub.status;
-    const cards = E.PLANS.map(p => {
-      const cur = p.key === ent.plan_key;
-      return `<article class="card ptile ${cur ? 'glow' : ''}"><div class="row between"><h3>${esc(p.name)}</h3>${cur ? '<span class="badge plan">Paket saat ini</span>' : ''}</div>
-        <p class="muted" style="font-size:.85rem">Harga: belum ditetapkan</p>
-        <ul class="muted" style="margin:0;padding-left:18px;font-size:.88rem"><li>${fmtN(p.max_users)} pengguna</li><li>${fmtN(p.max_branches)} cabang</li><li>${fmtN(p.max_tx_per_month)} transaksi/bulan</li><li>${fmtMB(p.storage_mb)} penyimpanan</li></ul>
-        <div class="row wrap" style="gap:6px">${p.products.map(k => `<span class="badge ${E.getProduct(k).status === 'live' ? 'live' : ''}">${esc(E.getProduct(k).name.replace('Radar ', ''))}</span>`).join('')}</div>
-        ${p.features.length ? `<div class="faint" style="font-size:.8rem">${p.features.map(f => esc(E.FEATURE_LABELS[f])).join(' · ')}</div>` : ''}
-        <div class="tag"><button class="btn sm block" data-act="plan-pick" data-plan="${p.key}" ${cur || !manage ? 'disabled' : ''} ${!manage ? 'title="Hanya Owner yang dapat mengubah langganan"' : ''}>${cur ? 'Sedang dipakai' : 'Pilih (simulasi)'}</button></div></article>`;
-    }).join('');
-    return `<div class="page-head"><div><h1>Langganan</h1><p>${esc(o.name)}</p></div></div>
-    <div class="stack" style="gap:14px">
-      <div class="notice warn">Mode prototipe: perubahan paket di sini hanya simulasi lokal. Pada produksi, status langganan hanya ditetapkan server setelah pembayaran terverifikasi, tidak pernah dari browser.</div>
-      ${o.legacy_only ? '<div class="notice warn">Fondasi organisasi (schema <span class="mono">eco</span>) belum diaktifkan di Supabase, sehingga langganan terpusat belum tersedia. Yang tampil hanyalah status Premium Radar Nota yang dibaca (hanya-baca) dari tabel lama.</div>' : ''}
-      <div class="notice">${premiumLine() ? esc(premiumLine()) + '. Dibaca dari tabel subscriptions Radar Nota (hanya baca); tabel itu tetap sumber kebenaran. Pemetaan Premium ke paket ekosistem belum diputuskan.' : 'Premium Radar Nota belum terhubung ke langganan terpusat ini.'}</div>
-      <section class="card glow"><div class="row between wrap"><div><div class="muted" style="font-size:.8rem">Paket berlaku</div><div class="kpi"><div class="value gradtext">${esc(plan.name)}</div></div></div><span class="badge ${o.sub.status === 'active' ? 'live' : o.sub.status === 'trialing' ? 'plan' : 'bad'}">${stLabel}</span></div>
-        <div class="grid g3" style="margin-top:14px"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${fmtDate(o.sub.current_period_end)}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${o.sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(o.sub.source)}</div></div></div>
-        ${ent.downgraded ? '<div class="notice warn" style="margin-top:12px">Langganan tidak aktif, sehingga hak akses mengikuti paket Free.</div>' : ''}
-        ${o.addons.length ? `<div class="row wrap" style="margin-top:12px;gap:6px">${o.addons.map(a => `<span class="badge vio">${a.kind === 'extra_users' ? '+' + a.qty + ' pengguna' : a.kind === 'extra_branches' ? '+' + a.qty + ' cabang' : esc(a.product_key)}</span>`).join('')}</div>` : ''}</section>
-      <h2>Bandingkan paket</h2><div class="grid g3">${cards}</div></div>`;
-  }
-
-  function createOrgForm() {
-    return `<form class="card stack" data-form="create-org" novalidate><h3>Organisasi baru</h3>
-      <div class="field"><label for="co-n">Nama organisasi</label><input id="co-n" class="input" maxlength="120" placeholder="mis. Toko Berkah Jaya" required></div>
-      <div class="field"><label for="co-s">Jenis</label><select id="co-s" class="select"><option value="umkm">UMKM (toko, warung, jasa, freelancer)</option><option value="business">Business (UKM, distributor, multi-cabang)</option><option value="corporate">Corporate (grup, banyak departemen)</option></select></div>
-      <button class="btn primary" type="submit">Buat organisasi</button><p class="faint" style="font-size:.8rem">Dimulai dengan paket Free. Anda menjadi Owner.</p></form>`;
-  }
-
-  function settingsView() {
-    const o = st.org, faq = [
-      ['Apa bedanya UMKM, Business, dan Corporate?', 'Satu platform yang sama. UMKM melihat tampilan sederhana; Business dan Corporate mendapat struktur cabang, role, dan kontrol tambahan sesuai paket.'],
-      ['Mengapa banyak produk berstatus Direncanakan?', 'RADAR dibangun bertahap. Hanya produk yang sudah diuji yang ditandai Aktif. Anda bisa menekan “Beri tahu saya” pada produk yang diminati.'],
-      ['Siapa yang boleh mengubah langganan?', 'Hanya Owner. Status langganan hanya ditetapkan server, bukan browser.'],
-      ['Apakah data organisasi saya terpisah dari perusahaan lain?', 'Ya, itulah tujuan desainnya: setiap organisasi terisolasi lewat Row Level Security di database. Pada prototipe ini isolasi telah diuji pada database lokal, belum pada proyek Supabase Anda.']
-    ];
-    return `<div class="page-head"><div><h1>Akun</h1><p>Satu akun untuk semua produk dan organisasi.</p></div></div>
-    <div class="stack" style="gap:14px">
-      <section class="card"><div class="row"><span class="avatar" style="width:52px;height:52px;font-size:1.1rem">${esc(initials(st.user && st.user.name))}</span><div><div style="font-weight:700;font-size:1.05rem">${esc(st.user && st.user.name)}</div><div class="muted" style="font-size:.88rem">${esc(st.user && st.user.email)}</div></div></div>
-        <div style="margin-top:14px"><button class="btn danger sm" data-act="logout">Keluar</button></div></section>
-      ${o ? `<section class="card"><h3>Organisasi aktif</h3><p class="muted" style="margin-top:6px">${esc(o.name)} (${esc(E.SEGMENTS[o.segment] || o.segment)})</p></section>` : ''}
-      <section class="card stack"><h3>Pertanyaan umum</h3>${faq.map(([q, a]) => `<div><div style="font-weight:600">${esc(q)}</div><p class="muted" style="font-size:.88rem;margin-top:4px">${esc(a)}</p></div>`).join('')}</section>
-    </div>`;
-  }
-
-  function bindAfter() {
-    // Handler event diikat pada elemen DOM yang baru dirender.
-  }
-})();
+        ${mode === 'login' ? `<button type="button" class="btn ghost block" data-act="auth-mode" data-mode="reset">Lupa kata sandi?</button>` : `<button type="button" class="btn ghost
