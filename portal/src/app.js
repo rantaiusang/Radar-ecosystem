@@ -1,13 +1,7 @@
 (function () {
   'use strict';
   const E = window.RadarEnt; let D = window.RadarData;
-  const CONFIG = Object.assign({ notaUrl: '', orgHint: false }, window.RADAR_CONFIG || {});
-  /** Tautan ke Radar Nota. Parameter organisasi hanya hint opsional (mati secara default), bukan autentikasi. */
-  function notaHref() {
-    if (!CONFIG.notaUrl) return '';
-    if (!CONFIG.orgHint || !st.orgId) return CONFIG.notaUrl;
-    try { const u = new URL(CONFIG.notaUrl); u.searchParams.set('radar_org', st.orgId); return u.toString(); } catch (e) { return CONFIG.notaUrl; }
-  }
+  // Radar Nota berjalan sebagai modul internal di portal ini.
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtN = n => n === null ? 'Tanpa batas' : Number(n).toLocaleString('id-ID');
@@ -40,7 +34,7 @@
   const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k] || IC.grid}"/></svg>`;
 
   const st = { user: null, orgs: [], orgId: null, org: null, ent: null, page: 'dashboard', orgTab: 'members', catFilter: 'all',
-    overlay: null, toast: null, onbDismissed: false };
+    overlay: null, toast: null, onbDismissed: false, notaPreview: null };
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
   const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
@@ -83,7 +77,7 @@
 
   /* ---------- tampilan ---------- */
   const NAV = () => [
-    ['dashboard', 'Beranda', 'home'], ['catalog', 'Produk', 'grid'],
+    ['dashboard', 'Beranda', 'home'], ['nota', 'Radar Nota', 'nota'], ['catalog', 'Produk', 'grid'],
     ['org', st.org && isUmkm() ? 'Tim' : 'Organisasi', 'org'], ['billing', 'Langganan', 'card'], ['account', 'Akun', 'user']
   ];
 
@@ -91,7 +85,7 @@
     const root = $('#root');
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
-    const pages = { dashboard: dashboardView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
+    const pages = { dashboard: dashboardView, nota: notaView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
     root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
     bindAfter();
   }
@@ -124,7 +118,7 @@
         <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" value="${live ? '' : 'andi@contoh.id'}" required></div>
         ${live ? '<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="current-password" required></div>' : ''}
         <button class="btn primary block" type="submit">${live ? 'Masuk' : 'Masuk ke mode demo'}</button>
-        ${live ? '<div class="notice info">Gunakan akun Radar Nota yang sama (Supabase Auth yang sama). Belum punya akun? Daftar lebih dulu di Radar Nota. Sesi portal terpisah dari sesi Radar Nota; Anda mungkin perlu masuk di masing-masing aplikasi.</div>' : '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>'}
+                ${live ? '<div class="notice info">Gunakan akun Radar Nota yang sama (Supabase Auth yang sama). Belum punya akun? Daftar lebih dulu di Radar Nota. Sesi portal terpisah dari sesi Radar Nota; Anda mungkin perlu masuk di masing-masing aplikasi.</div>' : '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>'}
         ${window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}). Portal memakai mode demo.</div>` : ''}
       </form>
       <div class="chips"><span class="badge">UMKM</span><span class="badge">Business</span><span class="badge">Corporate</span></div>
@@ -140,7 +134,9 @@
     const status = p.status === 'live' ? '<span class="badge live">Aktif</span>' : p.status === 'beta' ? '<span class="badge vio">Beta</span>' : '<span class="badge">Direncanakan · Tahap ' + p.stage + '</span>';
     const access = s === 'locked' ? `<span class="badge warn">Perlu paket ${esc(E.getPlan(need).name)}</span>` : '<span class="badge plan">Termasuk paket Anda</span>';
     let cta;
-    if (s === 'available') cta = p.key === 'nota' && CONFIG.notaUrl ? `<span class="row wrap" style="gap:8px"><a class="btn primary sm" data-nota-link href="${esc(notaHref())}" target="_blank" rel="noopener">Buka ${esc(p.name)}</a><button class="btn ghost sm" data-act="open-product" data-key="nota">Detail</button></span>` : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">${p.key === 'nota' ? 'Detail dan tautan' : 'Buka'}</button>`;
+    if (s === 'available') cta = p.key === 'nota'
+      ? `<span class="row wrap" style="gap:8px"><button class="btn primary sm" data-act="open-nota">Buka Radar Nota</button><button class="btn ghost sm" data-act="open-product" data-key="nota">Detail</button></span>`
+      : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Buka</button>`;
     else if (s === 'planned') cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
     else cta = `<button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button>`;
     return `<article class="card ptile"><div class="row between"><span class="picon">${icon(p.key)}</span>${status}</div>
@@ -189,13 +185,55 @@
   function productSheet(key) {
     const p = E.getProduct(key), s = E.productState(st.ent, key), need = E.minPlanFor({ product: key });
     let body;
-    if (p.key === 'nota') body = `<p class="muted">Radar Nota berjalan di aplikasinya sendiri (Blogger) dan tidak diubah oleh portal ini.</p>
-      ${CONFIG.notaUrl ? `<a class="btn primary block" data-nota-link style="margin-top:14px" href="${esc(notaHref())}" target="_blank" rel="noopener">Buka Radar Nota</a><p class="faint" style="font-size:.8rem;margin-top:8px">Dibuka di tab baru. Masuk ke Radar Nota memakai akun Radar Nota yang sudah ada; sambungan akun otomatis (SSO) belum tersedia.</p>` : `<div class="notice info" style="margin-top:14px">Tautan ke aplikasi Radar Nota belum dikonfigurasi. Isi <span class="mono">notaUrl</span> pada <span class="mono">RADAR_CONFIG</span> (portal/src/config.js).</div>`}
-      <div class="notice" style="margin-top:10px">Premium Radar Nota belum terhubung ke langganan terpusat. Sambungan akan dibuat setelah skema langganan lama diaudit.</div>`;
+    if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
+      <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
+      <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
     else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan (Tahap ${p.stage}) dan belum dapat dipakai.</p>`;
     return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${p.status === 'live' ? 'live' : ''}">${p.status === 'live' ? 'Aktif' : 'Direncanakan'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
       <div style="margin-top:16px">${body}</div>
       <p class="muted" style="margin-top:14px;font-size:.88rem">Paket minimum: <strong>${esc(E.getPlan(need).name)}</strong>. ${s === 'locked' ? 'Organisasi ini belum memilikinya.' : 'Termasuk dalam paket organisasi ini.'}</p>`;
+  }
+    /* ---------- Radar Nota: modul internal tahap awal ---------- */
+  function notaView() {
+    const p = st.notaPreview;
+    const today = new Date();
+    const dateValue = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
+    const money = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    const preview = p ? (() => {
+      const subtotal = p.qty * p.price;
+      const total = Math.max(0, subtotal - p.discount + p.fee);
+      const remaining = Math.max(0, total - p.paid);
+      return `<section class="card nota-print-area" style="background:#fff;color:#182536;border-color:#dce3eb;padding:24px">
+        <div class="row between wrap"><div><div style="font-size:.76rem;letter-spacing:.12em;color:#64748b">RADAR BUSINESS ECOSYSTEM</div><h2 style="color:#142235;margin-top:6px">${esc(p.type)}</h2></div><span style="border:1px solid #dce3eb;border-radius:20px;padding:5px 10px;color:#64748b;font-size:.75rem">PRATINJAU</span></div>
+        <div class="grid g2" style="margin-top:22px;color:#334155"><div><div style="font-size:.8rem;color:#64748b">Dari</div><strong>${esc(p.business || 'Nama usaha')}</strong></div><div><div style="font-size:.8rem;color:#64748b">Kepada</div><strong>${esc(p.customer)}</strong></div><div><div style="font-size:.8rem;color:#64748b">Tanggal transaksi</div><strong>${esc(fmtDate(p.date))}</strong></div><div><div style="font-size:.8rem;color:#64748b">Nomor dokumen</div><strong>Terbit setelah penyimpanan resmi</strong></div></div>
+        <div style="overflow-x:auto;margin-top:22px"><table style="width:100%;border-collapse:collapse;color:#263548;font-size:.88rem"><thead><tr style="background:#f1f5f9"><th style="padding:10px;text-align:left">Deskripsi</th><th style="padding:10px;text-align:right">Qty</th><th style="padding:10px;text-align:right">Harga</th><th style="padding:10px;text-align:right">Jumlah</th></tr></thead><tbody><tr><td style="padding:10px;border-bottom:1px solid #e2e8f0">${esc(p.item)}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${fmtN(p.qty)}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${money(p.price)}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${money(subtotal)}</td></tr></tbody></table></div>
+        <div style="max-width:340px;margin:18px 0 0 auto;color:#334155"><div class="row between"><span>Subtotal</span><strong>${money(subtotal)}</strong></div><div class="row between"><span>Diskon</span><strong>− ${money(p.discount)}</strong></div><div class="row between"><span>Biaya tambahan</span><strong>${money(p.fee)}</strong></div><div class="row between" style="border-top:1px solid #cbd5e1;margin-top:8px;padding-top:10px;font-size:1.08rem"><strong>Total</strong><strong>${money(total)}</strong></div><div class="row between" style="margin-top:6px"><span>Dibayar</span><strong>${money(p.paid)}</strong></div><div class="row between"><span>Sisa</span><strong>${money(remaining)}</strong></div></div>
+        <div style="margin-top:20px;padding-top:12px;border-top:1px solid #e2e8f0;color:#475569;font-size:.86rem">Status pembayaran: <strong>${esc(p.payment)}</strong>${p.notes ? `<p style="margin-top:8px">Catatan: ${esc(p.notes)}</p>` : ''}</div>
+      </section>`;
+    })() : '';
+    return `<style>@media print{body *{visibility:hidden!important}.nota-print-area,.nota-print-area *{visibility:visible!important}.nota-print-area{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;margin:0!important;box-shadow:none!important;border:0!important}.nota-print-area table{page-break-inside:avoid}}</style>
+      <div class="page-head"><div><div class="row wrap" style="gap:8px"><span class="picon">${icon('nota')}</span><span class="badge live">Modul internal</span></div><h1 style="margin-top:10px">Radar Nota</h1><p>Buat nota, invoice, kuitansi, dan tanda terima tanpa meninggalkan Radar Business Ecosystem.</p></div></div>
+      <div class="notice info" style="margin-bottom:14px">Tahap awal: dokumen dapat dipratinjau dan dicetak. Belum disimpan ke cloud dan belum memperoleh nomor dokumen resmi. Jangan gunakan hasil pratinjau sebagai bukti transaksi tersimpan.</div>
+      <div class="grid g2" style="align-items:start;gap:16px">
+        <section class="card stack"><div><h2>Buat dokumen</h2><p class="muted" style="font-size:.86rem;margin-top:4px">Lengkapi informasi transaksi.</p></div>
+          <form data-form="nota-preview" class="stack">
+            <div class="field"><label for="rn-type">Jenis dokumen</label><select id="rn-type" class="select"><option>Nota Penjualan</option><option>Invoice</option><option>Kuitansi</option><option>Tanda Terima</option></select></div>
+            <div class="field"><label for="rn-business">Nama usaha</label><input id="rn-business" class="input" maxlength="120" placeholder="Nama usaha Anda" value="${esc(st.org ? st.org.name : '')}"></div>
+            <div class="field"><label for="rn-customer">Nama pelanggan</label><input id="rn-customer" class="input" maxlength="120" placeholder="Nama pelanggan" required></div>
+            <div class="field"><label for="rn-date">Tanggal transaksi</label><input id="rn-date" class="input" type="date" value="${dateValue}" required></div>
+            <div class="field"><label for="rn-item">Nama barang / jasa</label><input id="rn-item" class="input" maxlength="160" placeholder="Contoh: Produk atau jasa" required></div>
+            <div class="form-row cols"><div class="field"><label for="rn-qty">Jumlah</label><input id="rn-qty" class="input" type="number" min="1" step="1" value="1" required></div><div class="field"><label for="rn-price">Harga satuan (Rp)</label><input id="rn-price" class="input" type="number" min="0" step="1" value="0" required></div></div>
+            <div class="form-row cols"><div class="field"><label for="rn-discount">Diskon (Rp)</label><input id="rn-discount" class="input" type="number" min="0" step="1" value="0"></div><div class="field"><label for="rn-fee">Biaya tambahan (Rp)</label><input id="rn-fee" class="input" type="number" min="0" step="1" value="0"></div></div>
+            <div class="field"><label for="rn-paid">Jumlah dibayar (Rp)</label><input id="rn-paid" class="input" type="number" min="0" step="1" value="0"></div>
+            <div class="field"><label for="rn-payment">Status pembayaran</label><select id="rn-payment" class="select"><option>Belum dibayar</option><option>Dibayar sebagian</option><option>Lunas</option></select></div>
+            <div class="field"><label for="rn-notes">Catatan (opsional)</label><textarea id="rn-notes" class="input" rows="3" maxlength="500" placeholder="Catatan transaksi"></textarea></div>
+            <button class="btn primary block" type="submit">Buat pratinjau dokumen</button>
+          </form>
+        </section>
+        <section class="stack" style="min-width:0">${preview || `<div class="card empty"><div class="picon">${icon('nota')}</div><h3>Pratinjau dokumen</h3><p>Isi formulir, lalu tekan “Buat pratinjau dokumen”.</p></div>`}
+          <div class="row wrap">${p ? `<button class="btn primary" data-act="nota-print">Cetak / Simpan PDF</button><button class="btn" data-act="nota-reset">Buat dokumen baru</button>` : ''}</div>
+        </section>
+      </div>`;
   }
 
   function orgView() {
@@ -228,8 +266,7 @@
     }).join('');
     return `<div class="stack" style="gap:14px">${form}<div class="card"><table class="t"><thead><tr><th>Anggota</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
-
-  function rolesTab() {
+    function rolesTab() {
     const head = E.ROLES.map(r => `<th title="${esc(r.desc)}">${esc(r.name)}</th>`).join('');
     const body = E.PERMISSIONS.map(p => `<tr><td>${esc(p.description)}<div class="faint mono" style="font-size:.72rem">${p.key}</div></td>${E.ROLES.map(r => `<td class="${r.perms.includes(p.key) ? 'y' : 'n'}" aria-label="${r.perms.includes(p.key) ? 'ya' : 'tidak'}">${r.perms.includes(p.key) ? '●' : '–'}</td>`).join('')}</tr>`).join('');
     return `<div class="stack" style="gap:12px"><div class="notice info">Matriks ini adalah role dasar. Permission yang dapat dikonfigurasi per organisasi disiapkan pada tahap berikutnya; saat ini role bersifat tetap dan dicek di server melalui RLS.</div><div class="card matrix"><table><thead><tr><th>Permission</th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
@@ -336,7 +373,7 @@
     if (a === 'overlay-bg') { if (ev.target === el) { st.overlay = null; render(); } return; }
     if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
     const h = {
-      nav: () => go(el.dataset.page), close: () => { st.overlay = null; render(); },
+      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
       'open-product': () => { st.overlay = { type: 'product', key: el.dataset.key }; render(); },
       'open-notif': () => { st.overlay = { type: 'notif' }; render(); }, 'open-search': () => { st.overlay = { type: 'search' }; render(); },
       'open-create-org': () => { st.overlay = { type: 'create-org' }; render(); },
@@ -365,6 +402,17 @@
     const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault();
     const v = id => (f.querySelector('#' + id) || {}).value || '';
     const k = f.dataset.form;
+    if (k === 'nota-preview') {
+      const num = id => Math.max(0, Number(v(id) || 0));
+      const qty = Math.max(1, Math.floor(num('rn-qty')));
+      const price = num('rn-price'), discount = num('rn-discount'), fee = num('rn-fee');
+      const total = Math.max(0, qty * price - discount + fee);
+      const paid = Math.min(total, num('rn-paid'));
+      if (discount > qty * price) { toast('Diskon tidak boleh melebihi subtotal barang.', true); return; }
+      st.notaPreview = { type: v('rn-type'), business: v('rn-business').trim(), customer: v('rn-customer').trim(), date: v('rn-date'), item: v('rn-item').trim(), qty, price, discount, fee, paid, payment: v('rn-payment'), notes: v('rn-notes').trim() };
+      render();
+      return;
+    }
     if (k === 'login') D.signIn(v('em'), v('pw')).then(async u => { st.user = u; await refresh(); go(location.hash.replace('#', '') || 'dashboard'); }).catch(e => { st.toast = { msg: ERR[e.message] || e.message, err: true }; render(); });
     if (k === 'add-member') act(() => D.addMember(st.orgId, v('am-e'), v('am-r')), 'Undangan ditambahkan');
     if (k === 'add-branch') act(() => D.addBranch(st.orgId, v('br')), 'Cabang ditambahkan');
@@ -376,10 +424,10 @@
     if (ev.key === 'Escape' && st.overlay) { st.overlay = null; render(); }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k' && st.user) { ev.preventDefault(); st.overlay = { type: 'search' }; render(); }
   });
-  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
+  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'nota', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
 
   (async function init() {
-    const p = location.hash.replace('#', ''); if (['dashboard', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
+    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
     if (window.RadarBoot) D = await window.RadarBoot();
     try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; }
     render();
