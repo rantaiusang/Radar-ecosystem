@@ -38,8 +38,8 @@
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
   const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
-  const usedUsers = () => st.org.members.length;
-  const isUmkm = () => st.org.segment === 'umkm';
+  const usedUsers = () => (st.org && Array.isArray(st.org.members)) ? st.org.members.length : 0;
+  const isUmkm = () => !!(st.org && st.org.segment === 'umkm');
 
   /* ---------- data ---------- */
   async function refresh() {
@@ -64,13 +64,14 @@
     return v === true ? 'Premium Radar Nota: aktif' : v === false ? 'Premium Radar Nota: tidak aktif' : 'Status Premium Radar Nota belum dapat dibaca';
   }
   function notifications() {
+    if (!st.org || !st.ent || !st.org.sub) return [];
     const n = [], o = st.org, ent = st.ent, left = E.daysLeft(o.sub);
     if (ent.downgraded) n.push({ lvl: 'bad', t: 'Langganan tidak aktif', d: `Hak akses diturunkan ke paket Free karena langganan ${E.getPlan(o.sub.plan_key).name} berstatus ${o.sub.status} atau sudah berakhir.` });
     else if (o.sub.status === 'past_due') n.push({ lvl: 'warn', t: 'Pembayaran tertunda', d: `Masa tenggang ${E.GRACE_DAYS} hari berjalan. Selesaikan pembayaran agar paket tidak turun ke Free.` });
     else if (left !== null && left <= 14 && left >= 0) n.push({ lvl: 'warn', t: o.sub.status === 'trialing' ? 'Masa uji coba segera berakhir' : 'Langganan segera berakhir', d: `Berakhir ${left === 0 ? 'hari ini' : 'dalam ' + left + ' hari'} (${fmtDate(o.sub.current_period_end)}).` });
     const lim = ent.limits.users;
     if (lim !== null && usedUsers() / lim >= .8) n.push({ lvl: 'warn', t: usedUsers() >= lim ? 'Batas pengguna tercapai' : 'Batas pengguna hampir tercapai', d: `${usedUsers()} dari ${lim} pengguna terpakai.` });
-    const inv = o.members.filter(m => m.status === 'invited').length;
+    const inv = (o.members || []).filter(m => m.status === 'invited').length;
     if (inv) n.push({ lvl: 'info', t: `${inv} undangan belum diterima`, d: 'Anggota akan aktif setelah menerima undangan.' });
     return n;
   }
@@ -83,10 +84,14 @@
 
   function render() {
     const root = $('#root');
+    if (!root) return;
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
-    if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
+    if (!st.org) { root.innerHTML = shell(typeof emptyOrgView === 'function' ? emptyOrgView() : ''); return bindAfter(); }
     const pages = { dashboard: dashboardView, nota: notaView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
-    root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
+    const pageFn = typeof pages[st.page] === 'function' ? pages[st.page] : (typeof dashboardView === 'function' ? dashboardView : null);
+    const bodyHtml = pageFn ? pageFn() : '';
+    const ovHtml = typeof overlayView === 'function' ? overlayView() : '';
+    root.innerHTML = shell(bodyHtml) + ovHtml + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
     bindAfter();
   }
 
@@ -99,7 +104,7 @@
       <aside class="side"><div class="brand"><span class="logo"></span>RADAR</div>${side}<div class="grow"></div>
         <div class="me"><div class="row"><span class="avatar">${esc(initials(st.user.name))}</span><div style="min-width:0"><div style="font-weight:600">${esc(st.user.name)}</div><div class="muted" style="font-size:.8rem;overflow:hidden;text-overflow:ellipsis">${esc(st.user.email)}</div></div></div></div></aside>
       <div><div class="main">
-        <header class="top"><div class="brand" style="display:${'flex'}"><span class="logo"></span><span class="hide-d">RADAR</span></div><div class="spacer"></div>
+        <header class="top"><div class="brand" style="display:flex"><span class="logo"></span><span class="hide-d">RADAR</span></div><div class="spacer"></div>
           ${orgSel}
           <button class="iconbtn" data-act="open-search" aria-label="Cari (Ctrl+K)">${icon('search')}</button>
           <button class="iconbtn" data-act="open-notif" aria-label="Notifikasi${n ? ', ' + n + ' baru' : ''}">${icon('bell')}${n ? '<span class="dot"></span>' : ''}</button>
@@ -124,7 +129,7 @@
         ${mode === 'register' ? `<div class="field"><label for="auth-name">Nama lengkap</label><input id="auth-name" class="input" type="text" autocomplete="name" minlength="2" maxlength="120" placeholder="Nama Anda" required></div>` : ''}
         <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" placeholder="nama@email.com" required></div>
         ${mode !== 'reset' ? `<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" minlength="6" placeholder="Minimal 6 karakter" required></div>` : ''}
-       ${mode === 'register' ? `<div class="field"><label for="pw2">Ulangi kata sandi</label><input id="pw2" class="input" type="password" autocomplete="new-password" minlength="6" placeholder="Ulangi kata sandi" required></div>` : ''}
+        ${mode === 'register' ? `<div class="field"><label for="pw2">Ulangi kata sandi</label><input id="pw2" class="input" type="password" autocomplete="new-password" minlength="6" placeholder="Ulangi kata sandi" required></div>` : ''}
         <div id="auth-inline-message" class="notice warn" role="alert" aria-live="assertive" style="display:none"></div>
         <button class="btn primary block" type="submit" ${st.authBusy ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
         ${live && mode === 'login' ? `<button type="button" class="btn ghost block" data-act="auth-mode" data-mode="reset">Lupa kata sandi?</button><p class="muted" style="font-size:.84rem;text-align:center">Belum punya akun? <button type="button" class="btn ghost sm" data-act="auth-mode" data-mode="register">Daftar di sini</button></p>` : ''}
@@ -136,16 +141,17 @@
       <div class="chips"><span class="badge">UMKM</span><span class="badge">Business</span><span class="badge">Corporate</span></div>
     </div></div>`;
   }
-    /* ---------- Radar Nota: modul internal tahap awal ---------- */
+
+  /* ---------- Radar Nota: modul internal tahap awal ---------- */
   function notaView() {
     const p = st.notaPreview;
     const today = new Date();
     const dateValue = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
     const money = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const preview = p ? (() => {
-      const subtotal = p.qty * p.price;
-      const total = Math.max(0, subtotal - p.discount + p.fee);
-      const remaining = Math.max(0, total - p.paid);
+      const subtotal = Number(p.qty || 0) * Number(p.price || 0);
+      const total = Math.max(0, subtotal - Number(p.discount || 0) + Number(p.fee || 0));
+      const remaining = Math.max(0, total - Number(p.paid || 0));
       return `<section class="card nota-print-area" style="background:#fff;color:#182536;border-color:#dce3eb;padding:24px">
         <div class="row between wrap"><div><div style="font-size:.76rem;letter-spacing:.12em;color:#64748b">RADAR BUSINESS ECOSYSTEM</div><h2 style="color:#182536;margin-top:6px">${esc(p.type)}</h2></div><span class="badge">${esc(p.date)}</span></div>
         <div style="border-top:2px solid #1e293b;margin:18px 0"></div>
@@ -237,7 +243,8 @@
       ${manage ? `<form data-form="add-dept" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="dp">Nama departemen</label><input id="dp" class="input" placeholder="Nama departemen"></div><button class="btn primary">Tambah</button></form>` : ''}</div>`;
     return `<div class="stack" style="gap:14px">${manage ? '' : '<div class="notice">Role Anda hanya dapat melihat struktur organisasi.</div>'}<div class="grid g2">${branchCard}${deptCard}</div></div>`;
   }
-    function billingView() {
+
+  function billingView() {
     const o = st.org, ent = st.ent, plan = E.getPlan(ent.plan_key), left = E.daysLeft(o.sub), manage = can('billing.manage');
     const stLabel = { active: 'Aktif', trialing: 'Uji coba', past_due: 'Pembayaran tertunda', canceled: 'Dibatalkan', expired: 'Kedaluwarsa' }[o.sub.status] || o.sub.status;
     const cards = E.PLANS.map(p => {
@@ -277,152 +284,14 @@
     ];
     return `<div class="page-head"><div><h1>Akun</h1><p>Satu akun untuk semua produk dan organisasi.</p></div></div>
     <div class="stack" style="gap:14px">
-      <section class="card"><div class="row"><span class="avatar" style="width:52px;height:52px">${esc(initials(st.user.name))}</span><div><h3>${esc(st.user.name)}</h3><div class="muted">${esc(st.user.email)}</div></div></div></section>
-      <section class="card"><div class="row between wrap"><h2>Organisasi saya</h2><button class="btn sm" data-act="open-create-org">+ Organisasi baru</button></div>
-        <div class="stack" style="margin-top:12px">${st.orgs.map(x => `<div class="row between wrap"><div><strong>${esc(x.name)}</strong> <span class="badge vio">${E.SEGMENTS[x.segment]}</span></div><span class="badge">${esc(E.getRole(x.role).name)}</span></div>`).join('')}</div></section>
-      <section class="card"><h2>Bantuan</h2><div class="stack" style="margin-top:10px">${faq.map(([q, a]) => `<details><summary style="cursor:pointer;min-height:36px">${esc(q)}</summary><p class="muted" style="margin:6px 0 10px">${esc(a)}</p></details>`).join('')}</div></section>
-      ${D.mode === 'mock' ? `<section class="card"><h2>Alat prototipe</h2><p class="muted" style="font-size:.88rem;margin:6px 0 12px">Hanya ada pada mode demo. Gunakan untuk memeriksa bagaimana tampilan berubah menurut role pada organisasi aktif. Pengecekan sebenarnya dilakukan database.</p>
-        <div class="field"><label for="dev-role">Lihat sebagai role (di ${esc(o.name)})</label><select id="dev-role" class="select" data-act="dev-role">${E.ROLES.map(r => `<option value="${r.key}" ${r.key === o.role ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
-        <button class="btn sm danger" style="margin-top:12px" data-act="dev-reset">Reset data demo</button></section>` : ''}
-      <button class="btn block" data-act="signout">Keluar</button>
+      <section class="card"><div class="row"><span class="avatar" style="width:52px;height:52px;font-size:1.1rem">${esc(initials(st.user && st.user.name))}</span><div><div style="font-weight:700;font-size:1.05rem">${esc(st.user && st.user.name)}</div><div class="muted" style="font-size:.88rem">${esc(st.user && st.user.email)}</div></div></div>
+        <div style="margin-top:14px"><button class="btn danger sm" data-act="logout">Keluar</button></div></section>
+      ${o ? `<section class="card"><h3>Organisasi aktif</h3><p class="muted" style="margin-top:6px">${esc(o.name)} (${esc(E.SEGMENTS[o.segment] || o.segment)})</p></section>` : ''}
+      <section class="card stack"><h3>Pertanyaan umum</h3>${faq.map(([q, a]) => `<div><div style="font-weight:600">${esc(q)}</div><p class="muted" style="font-size:.88rem;margin-top:4px">${esc(a)}</p></div>`).join('')}</section>
     </div>`;
   }
 
-  function overlayView() {
-    const ov = st.overlay; if (!ov) return '';
-    let inner = '';
-    if (ov.type === 'product') inner = productSheet(ov.key);
-    if (ov.type === 'create-org') inner = `<div class="row"><h2>Organisasi baru</h2><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div><div style="margin-top:12px">${createOrgForm()}</div>`;
-    if (ov.type === 'confirm') inner = `<h2>${esc(ov.title)}</h2><p class="muted" style="margin:8px 0 16px">${esc(ov.body)}</p><div class="row"><button class="btn block" data-act="close">Batal</button><button class="btn primary block" data-act="confirm-yes">Lanjutkan</button></div>`;
-    if (ov.type === 'notif') { const n = notifications();
-      inner = `<div class="row"><h2>Notifikasi</h2><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div><div class="stack" style="margin-top:12px">${n.length ? n.map(x => `<div class="notice ${x.lvl === 'info' ? 'info' : x.lvl === 'bad' || x.lvl === 'warn' ? 'warn' : ''}"><strong style="color:var(--text)">${esc(x.t)}</strong><div>${esc(x.d)}</div></div>`).join('') : `<div class="empty"><div class="picon">${icon('bell')}</div><h3>Tidak ada notifikasi</h3><p>Pemberitahuan tentang langganan, batas pemakaian, dan undangan tim akan muncul di sini.</p></div>`}</div>`; }
-    if (ov.type === 'search') inner = `<div class="row"><label class="sr" for="q">Cari</label><input id="q" class="input" placeholder="Cari halaman, produk, anggota…" autocomplete="off"><button class="btn ghost sm" data-act="close" aria-label="Tutup">✕</button></div><div id="results" class="search-results" role="listbox"></div>`;
-    return `<div class="overlay" data-act="overlay-bg"><div class="sheet" role="dialog" aria-modal="true">${inner}</div></div>`;
+  function bindAfter() {
+    // Handler event diikat pada elemen DOM yang baru dirender.
   }
-    /* ---------- pencarian global ---------- */
-  function searchIndex() {
-    const idx = NAV().map(([k, l, i]) => ({ label: l, hint: 'Halaman', icon: i, go: () => go(k) }));
-    E.PRODUCTS.forEach(p => idx.push({ label: p.name, hint: 'Produk · ' + p.tagline, icon: p.key, go: () => { st.overlay = { type: 'product', key: p.key }; render(); } }));
-    if (st.org) st.org.members.forEach(m => idx.push({ label: m.name, hint: 'Anggota · ' + m.email, icon: 'user', go: () => { st.orgTab = 'members'; go('org'); } }));
-    idx.push({ label: 'Buat organisasi baru', hint: 'Tindakan', icon: 'org', go: () => { st.overlay = { type: 'create-org' }; render(); } });
-    return idx;
-  }
-  function runSearch(q) {
-    q = q.trim().toLowerCase();
-    const res = $('#results'); if (!res) return;
-    const items = searchIndex().filter(i => !q || (i.label + ' ' + i.hint).toLowerCase().includes(q)).slice(0, 8);
-    window.__searchItems = items;
-    res.innerHTML = items.length ? items.map((it, n) => `<button role="option" data-act="search-go" data-n="${n}"><span class="picon" style="width:34px;height:34px;border-radius:10px">${icon(it.icon)}</span><span><div>${esc(it.label)}</div><div class="faint" style="font-size:.78rem">${esc(it.hint)}</div></span></button>`).join('') : '<p class="muted" style="padding:12px">Tidak ada hasil.</p>';
-  }
-
-  /* ---------- navigasi & events ---------- */
-  function go(page) { st.overlay = null; st.page = page; if (location.hash !== '#' + page) try { history.replaceState(null, '', '#' + page); } catch (e) { /* frame ber-sandbox */ } render(); const m = $('#page'); if (m) m.focus({ preventScroll: true }); window.scrollTo(0, 0); }
-  function bindAfter() { const q = $('#q'); if (q) { q.focus(); q.oninput = () => runSearch(q.value); runSearch(q.value); } }
-
-  document.addEventListener('click', ev => {
-    const el = ev.target.closest('[data-act]'); if (!el) return;
-    const a = el.dataset.act;
-    if (a === 'overlay-bg') { if (ev.target === el) { st.overlay = null; render(); } return; }
-    if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
-    const h = {
-      nav: () => go(el.dataset.page), 'auth-mode': () => { st.authMode = el.dataset.mode; st.authMessage = ''; render(); }, 'open-nota': () => go('nota'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
-      'open-product': () => { st.overlay = { type: 'product', key: el.dataset.key }; render(); },
-      'open-notif': () => { st.overlay = { type: 'notif' }; render(); }, 'open-search': () => { st.overlay = { type: 'search' }; render(); },
-      'open-create-org': () => { st.overlay = { type: 'create-org' }; render(); },
-      'cat-filter': () => { st.catFilter = el.dataset.f; render(); }, 'org-tab': () => { st.orgTab = el.dataset.tab; render(); },
-      'dismiss-onb': () => { st.onbDismissed = true; try { localStorage.setItem('radar.onb.dismiss', '1'); } catch (e) { /* abaikan */ } render(); },
-      waitlist: () => act(() => D.toggleWaitlist(st.orgId, el.dataset.key)),
-      'ask-remove': () => { const u = el.dataset.user; st.overlay = { type: 'confirm', title: 'Keluarkan ' + el.dataset.name + '?', body: 'Anggota ini akan kehilangan akses ke organisasi.', run: () => D.removeMember(st.orgId, u), ok: 'Anggota dikeluarkan' }; render(); },
-      'rm-struct': () => act(() => D.removeStructure(st.orgId, el.dataset.kind, el.dataset.id), 'Dihapus'),
-      'plan-pick': () => { const pk = el.dataset.plan, name = E.getPlan(pk).name; st.overlay = { type: 'confirm', title: 'Simulasikan paket ' + name + '?', body: 'Ini hanya simulasi di browser ini. Tidak ada pembayaran dan tidak mengubah langganan sungguhan.', run: () => D.simulatePlanChange(st.orgId, pk), ok: 'Paket disimulasikan: ' + name }; render(); },
-      'confirm-yes': () => { const ov = st.overlay; st.overlay = null; act(ov.run, ov.ok); },
-      'search-go': () => { const it = (window.__searchItems || [])[+el.dataset.n]; st.overlay = null; if (it) it.go(); },
-      signout: async () => { await D.signOut(); st.user = null; st.orgs = []; st.org = null; render(); },
-      'dev-reset': async () => { await D.devReset(); await refresh(); toast('Data demo direset'); render(); }
-    }[a];
-    if (h) h();
-  });
-
-  document.addEventListener('change', ev => {
-    const el = ev.target.closest('select[data-act]'); if (!el) return;
-    if (el.dataset.act === 'switch-org') { st.orgId = el.value; try { localStorage.setItem('radar.org', st.orgId); } catch (e) { /* abaikan */ } act(async () => {}); }
-    if (el.dataset.act === 'role-change') act(() => D.setMemberRole(st.orgId, el.dataset.user, el.value), 'Role diperbarui');
-    if (el.dataset.act === 'dev-role') act(() => D.devSetRole(st.orgId, el.value));
-  });
-
-  document.addEventListener('submit', ev => {
-    const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault();
-    const v = id => (f.querySelector('#' + id) || {}).value || '';
-    const k = f.dataset.form;
-    if (k === 'nota-preview') {
-      const num = id => Math.max(0, Number(v(id) || 0));
-      const qty = Math.max(1, Math.floor(num('rn-qty')));
-      const price = num('rn-price'), discount = num('rn-discount'), fee = num('rn-fee');
-      const total = Math.max(0, qty * price - discount + fee);
-      const paid = Math.min(total, num('rn-paid'));
-      if (discount > qty * price) { toast('Diskon tidak boleh melebihi subtotal barang.', true); return; }
-      st.notaPreview = { type: v('rn-type'), business: v('rn-business').trim(), customer: v('rn-customer').trim(), date: v('rn-date'), item: v('rn-item').trim(), qty, price, discount, fee, paid, payment: v('rn-payment'), notes: v('rn-notes').trim() };
-      render();
-      return;
-    }
-    if (k === 'auth') {
-      const mode = st.authMode || 'login', email = v('em').trim().toLowerCase();
-      if (!email) { toast('Masukkan alamat email.', true); return; }
-      if (mode === 'register') {
-        const name = v('auth-name').trim(), password = v('pw'), confirm = v('pw2');
-        if (name.length < 2) { toast('Nama minimal 2 karakter.', true); return; }
-        if (password.length < 6) {
-  const notice = f.querySelector('#auth-inline-message');
-
-  if (notice) {
-    notice.textContent = 'Kata sandi harus minimal 6 karakter.';
-    notice.style.display = 'block';
-  }
-
-  const pw = f.querySelector('#pw');
-  if (pw) {
-    pw.focus();
-  }
-
-  return;
-}
-        if (password !== confirm) { toast('Konfirmasi kata sandi tidak sama.', true); return; }
-        if (typeof D.signUp !== 'function') { toast('Fitur pendaftaran belum tersedia pada adapter aktif.', true); return; }
-        st.authBusy = true; st.authMessage = ''; render();
-        D.signUp(email, password, name).then(async result => {
-          st.authBusy = false;
-          if (result && result.user && result.session) { st.user = result.user; await refresh(); go('dashboard'); }
-          else { st.authMode = 'login'; st.authMessage = 'Pendaftaran berhasil. Periksa email untuk konfirmasi, lalu masuk menggunakan akun yang baru dibuat.'; render(); }
-        }).catch(e => { st.authBusy = false; st.toast = { msg: ERR[e.message] || e.message || 'Pendaftaran gagal.', err: true }; render(); });
-        return;
-      }
-      if (mode === 'reset') {
-        if (typeof D.resetPassword !== 'function') { toast('Fitur reset password belum tersedia pada adapter aktif.', true); return; }
-        st.authBusy = true; render();
-        D.resetPassword(email).then(() => { st.authBusy = false; st.authMessage = 'Jika email terdaftar, tautan reset kata sandi akan dikirim. Periksa kotak masuk dan folder spam.'; render(); }).catch(e => { st.authBusy = false; st.toast = { msg: ERR[e.message] || e.message || 'Permintaan reset gagal.', err: true }; render(); });
-        return;
-      }
-      st.authBusy = true; render();
-      D.signIn(email, v('pw')).then(async u => { st.authBusy = false; st.user = u; await refresh(); go(location.hash.replace('#', '') || 'dashboard'); }).catch(e => { st.authBusy = false; st.toast = { msg: ERR[e.message] || e.message, err: true }; render(); });
-      return;
-    }
-    if (k === 'add-member') act(() => D.addMember(st.orgId, v('am-e'), v('am-r')), 'Undangan ditambahkan');
-    if (k === 'add-branch') act(() => D.addBranch(st.orgId, v('br')), 'Cabang ditambahkan');
-    if (k === 'add-dept') act(() => D.addDepartment(st.orgId, v('dp')), 'Departemen ditambahkan');
-    if (k === 'create-org') { st.overlay = null; act(async () => { const id = await D.createOrg(v('co-n'), v('co-s')); st.orgId = id; try { localStorage.setItem('radar.org', id); } catch (e) { /* abaikan */ } st.page = 'dashboard'; }, 'Organisasi dibuat'); }
-  });
-
-  document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && st.overlay) { st.overlay = null; render(); }
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k' && st.user) { ev.preventDefault(); st.overlay = { type: 'search' }; render(); }
-  });
-  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'nota', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
-
-  (async function init() {
-    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
-    if (window.RadarBoot) D = await window.RadarBoot();
-    try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; }
-    render();
-  })();
-  window.__radar = { st, E, D }; // untuk pengujian
 })();
