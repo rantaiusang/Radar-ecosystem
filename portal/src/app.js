@@ -132,6 +132,7 @@
         <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" value="${esc(st.authDraft.email || (!live && mode === 'login' ? 'andi@contoh.id' : ''))}" placeholder="nama@email.com" required></div>
         ${live && mode !== 'reset' ? `<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" placeholder="Minimal 6 karakter" required></div>` : ''}
         ${live && mode === 'register' ? '<div class="field"><label for="pw2">Ulangi kata sandi</label><input id="pw2" class="input" type="password" autocomplete="new-password" required></div>' : ''}
+        <div id="auth-inline" class="notice warn" role="alert" style="display:none"></div>
         <button class="btn primary block" type="submit" ${st.authBusy ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
         ${canAuth && mode === 'login' ? '<button type="button" class="btn ghost block" data-act="auth-mode" data-mode="reset">Lupa kata sandi?</button>' : ''}
         ${canAuth && mode !== 'login' ? '<button type="button" class="btn ghost block" data-act="auth-mode" data-mode="login">Kembali ke halaman masuk</button>' : ''}
@@ -392,9 +393,15 @@
       const mode = st.authMode || 'login', email = v('em').trim(), pw = v('pw');
       st.authDraft = { name: v('auth-name').trim() || st.authDraft.name, email };
       const fail = m => { st.authBusy = false; st.toast = { msg: m, err: true }; render(); };
-      if (!email) return fail('Email wajib diisi.');
-      if (mode !== 'reset' && D.mode === 'supabase' && pw.length < 6) return fail('Kata sandi minimal 6 karakter. Nama dan email tetap tersimpan, cukup isi kata sandi baru.');
-      if (mode === 'register' && pw !== v('pw2')) return fail('Ulangi kata sandi tidak sama.');
+      /* Validasi lokal: tanpa render ulang, sehingga nama dan email tetap di layar dan hanya kata sandi yang perlu diisi lagi. */
+      const inline = (m, focusId) => {
+        const box = f.querySelector('#auth-inline'); if (box) { box.textContent = m; box.style.display = ''; }
+        ['pw', 'pw2'].forEach(i => { const e = f.querySelector('#' + i); if (e) e.value = ''; });
+        const t = f.querySelector('#' + focusId); if (t) t.focus();
+      };
+      if (!email) return inline('Email wajib diisi.', 'em');
+      if (mode !== 'reset' && D.mode === 'supabase' && pw.length < 6) return inline('Kata sandi minimal 6 karakter. Nama dan email tetap tersimpan, cukup isi kata sandi baru.', 'pw');
+      if (mode === 'register' && pw !== v('pw2')) return inline('Ulangi kata sandi tidak sama. Isi kembali kedua kolom kata sandi.', 'pw');
       st.authBusy = true; render();
       (async () => {
         try {
