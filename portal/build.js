@@ -14,8 +14,13 @@ const MODULES = [
   ['config', 'src/config.js'],
   ['adapter-supabase', 'src/adapter-supabase.js'],
   ['nota', 'src/nota.js'],
+  ['inventory', 'src/inventory.js'],
   ['app', 'src/app.js']
 ];
+// Mode demo hanya dimasukkan bila anon key belum diisi. Build produksi tetap tanpa adapter demo.
+if (!/supabaseAnonKey\s*:\s*['\"][^'\"]+/.test(r('src/config.js'))) {
+  MODULES.splice(2, 0, ['adapter-mock', 'src/adapter-mock.js']);
+}
 
 const guard = `
 window.__mods = {}; window.__errs = [];
