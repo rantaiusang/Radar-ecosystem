@@ -370,7 +370,16 @@
       if (mode === 'register') {
         const name = v('auth-name').trim(), password = v('pw'), confirm = v('pw2');
         if (name.length < 2) { toast('Nama minimal 2 karakter.', true); return; }
-        if (password.length < 6) { toast('Kata sandi minimal 6 karakter.', true); return; }
+        if (password.length < 6) {
+  st.authBusy = false;
+  toast('Kata sandi minimal 6 karakter. Tambahkan karakter lagi.', true);
+  const pw = f.querySelector('#pw');
+  if (pw) {
+    pw.focus();
+    pw.setSelectionRange(pw.value.length, pw.value.length);
+  }
+  return;
+}
         if (password !== confirm) { toast('Konfirmasi kata sandi tidak sama.', true); return; }
         if (typeof D.signUp !== 'function') { toast('Fitur pendaftaran belum tersedia pada adapter aktif.', true); return; }
         st.authBusy = true; st.authMessage = ''; render();
