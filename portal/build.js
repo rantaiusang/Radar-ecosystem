@@ -1,5 +1,3 @@
-
-#!/usr/bin/env node
 // Build portal RADAR Business Ecosystem dengan Supabase.
 // Tidak memasukkan adapter demo ke dalam build produksi.
 
