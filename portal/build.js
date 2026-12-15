@@ -10,6 +10,7 @@ const js = [
   r('../packages/entitlements/index.js'),
   r('src/config.js'),
   r('src/adapter-supabase.js'),
+  r('src/nota.js'),
   r('src/app.js')
 ].join('\n;\n');
 
