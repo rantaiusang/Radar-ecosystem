@@ -59,7 +59,20 @@
         const d = ok(await sb.auth.signInWithPassword({ email, password }));
         return toUser(d && d.user);
       },
-      async signOut() { await sb.auth.signOut(); },
+      async signUp(email, password, fullName) {
+        const d = ok(await sb.auth.signUp({ email, password, options: {
+          data: { full_name: fullName },
+          emailRedirectTo: root.location.origin + root.location.pathname
+        } }));
+        return { user: toUser(d && d.user), session: d && d.session ? d.session : null };
+      },
+      async resetPassword(email) {
+        ok(await sb.auth.resetPasswordForEmail(email, {
+          redirectTo: root.location.origin + root.location.pathname
+        }));
+        return true;
+      },
+      async signOut() { ok(await sb.auth.signOut()); },
       async listOrgs() {
         const u = await me();
         if (!(await ecoAvailable())) return [{ id: 'personal', name: 'Ruang kerja pribadi', segment: 'umkm', role: 'owner' }];
