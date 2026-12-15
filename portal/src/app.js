@@ -421,7 +421,7 @@
       st.authBusy = true; render();
       (async () => {
         try {
-          if (mode === 'reset') { await D.resetPassword(email); st.authBusy = false; st.authMode = 'login'; st.toast = { msg: 'Jika email terdaftar, tautan reset akan dikirim.' }; return render(); }
+          if (mode === 'reset') { await D.resetPassword(email); st.authBusy = false; st.authMode = 'login'; toast('Jika email terdaftar, tautan reset akan dikirim.'); return render(); }
           if (mode === 'register') {
             const r = await D.signUp(email, pw, v('auth-name').trim());
             if (!r || !r.user) { st.authBusy = false; st.authMode = 'login'; st.toast = { msg: 'Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.' }; return render(); }
