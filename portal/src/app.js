@@ -1,7 +1,13 @@
 (function () {
   'use strict';
-  const E = window.RadarEnt, D = window.RadarData;
-  const CONFIG = Object.assign({ notaUrl: '' }, window.RADAR_CONFIG || {});
+  const E = window.RadarEnt; let D = window.RadarData;
+  const CONFIG = Object.assign({ notaUrl: '', orgHint: false }, window.RADAR_CONFIG || {});
+  /** Tautan ke Radar Nota. Parameter organisasi hanya hint opsional (mati secara default), bukan autentikasi. */
+  function notaHref() {
+    if (!CONFIG.notaUrl) return '';
+    if (!CONFIG.orgHint || !st.orgId) return CONFIG.notaUrl;
+    try { const u = new URL(CONFIG.notaUrl); u.searchParams.set('radar_org', st.orgId); return u.toString(); } catch (e) { return CONFIG.notaUrl; }
+  }
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtN = n => n === null ? 'Tanpa batas' : Number(n).toLocaleString('id-ID');
@@ -14,6 +20,8 @@
     branch_limit_reached: 'Batas cabang paket tercapai. Upgrade paket untuk menambah cabang.', last_owner: 'Organisasi harus memiliki minimal satu Owner aktif.',
     only_owner_can_change_owner: 'Hanya Owner yang dapat mengubah atau mengeluarkan Owner.', only_owner_can_grant_owner: 'Hanya Owner yang dapat mengangkat Owner.',
     invalid_email: 'Format email tidak valid.', invalid_name: 'Nama minimal 2 karakter.', invalid_segment: 'Segmen tidak dikenal.', already_member: 'Pengguna ini sudah menjadi anggota.',
+    invalid_credentials: 'Email atau kata sandi salah.', email_not_confirmed: 'Email belum dikonfirmasi. Periksa kotak masuk Anda.',
+    legacy_mode: 'Fondasi organisasi (schema eco) belum diaktifkan di Supabase. Fitur ini belum tersedia.', belum_diimplementasikan: 'Fitur ini belum tersedia pada mode Supabase.', dinonaktifkan_di_produksi: 'Perubahan paket hanya lewat pembayaran terverifikasi server; belum tersedia.',
     invalid_role: 'Role tidak dikenal.', member_not_found: 'Anggota tidak ditemukan.', organization_quota_reached: 'Batas jumlah organisasi per akun tercapai.'
   };
 
@@ -35,7 +43,7 @@
     overlay: null, toast: null, onbDismissed: false };
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
-  const can = p => !!st.org && E.can(st.org.role, p);
+  const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
   const usedUsers = () => st.org.members.length;
   const isUmkm = () => st.org.segment === 'umkm';
 
@@ -56,6 +64,11 @@
   function toast(msg, err) { st.toast = { msg, err }; clearTimeout(toastTimer); toastTimer = setTimeout(() => { st.toast = null; render(); }, 4200); }
 
   /* ---------- notifikasi (dihitung dari data nyata di state) ---------- */
+  function premiumLine() {
+    const v = st.org && st.org.legacy_premium;
+    if (v === undefined) return '';
+    return v === true ? 'Premium Radar Nota: aktif' : v === false ? 'Premium Radar Nota: tidak aktif' : 'Status Premium Radar Nota belum dapat dibaca';
+  }
   function notifications() {
     const n = [], o = st.org, ent = st.ent, left = E.daysLeft(o.sub);
     if (ent.downgraded) n.push({ lvl: 'bad', t: 'Langganan tidak aktif', d: `Hak akses diturunkan ke paket Free karena langganan ${E.getPlan(o.sub.plan_key).name} berstatus ${o.sub.status} atau sudah berakhir.` });
@@ -76,7 +89,7 @@
 
   function render() {
     const root = $('#root');
-    if (!st.user) { root.innerHTML = loginView(); return bindAfter(); }
+    if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
     const pages = { dashboard: dashboardView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
     root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
@@ -102,14 +115,17 @@
   }
 
   function loginView() {
+    const live = D.mode === 'supabase';
     return `<div class="login"><div class="box">
       <div class="brand" style="margin-bottom:26px"><span class="logo"></span>RADAR BUSINESS ECOSYSTEM</div>
       <h1 style="font-size:2rem">One Ecosystem.<br><span class="gradtext">Every Business Operation.</span></h1>
       <p class="hero-sub">Satu akun untuk Nota, Accounting, POS, Inventory, CRM, HR, Tax, dan ERP, dari UMKM sampai korporasi.</p>
       <form class="card stack" data-form="login" novalidate>
-        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" value="andi@contoh.id" required></div>
-        <button class="btn primary block" type="submit">Masuk ke mode demo</button>
-        <div class="notice info">Mode prototipe: data contoh yang tersimpan di browser ini. Belum terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>
+        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" value="${live ? '' : 'andi@contoh.id'}" required></div>
+        ${live ? '<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="current-password" required></div>' : ''}
+        <button class="btn primary block" type="submit">${live ? 'Masuk' : 'Masuk ke mode demo'}</button>
+        ${live ? '<div class="notice info">Gunakan akun Radar Nota yang sama (Supabase Auth yang sama). Belum punya akun? Daftar lebih dulu di Radar Nota. Sesi portal terpisah dari sesi Radar Nota; Anda mungkin perlu masuk di masing-masing aplikasi.</div>' : '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>'}
+        ${window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}). Portal memakai mode demo.</div>` : ''}
       </form>
       <div class="chips"><span class="badge">UMKM</span><span class="badge">Business</span><span class="badge">Corporate</span></div>
     </div></div>`;
@@ -124,7 +140,7 @@
     const status = p.status === 'live' ? '<span class="badge live">Aktif</span>' : p.status === 'beta' ? '<span class="badge vio">Beta</span>' : '<span class="badge">Direncanakan · Tahap ' + p.stage + '</span>';
     const access = s === 'locked' ? `<span class="badge warn">Perlu paket ${esc(E.getPlan(need).name)}</span>` : '<span class="badge plan">Termasuk paket Anda</span>';
     let cta;
-    if (s === 'available') cta = p.key === 'nota' && CONFIG.notaUrl ? `<a class="btn primary sm" href="${esc(CONFIG.notaUrl)}" rel="noopener">Buka ${esc(p.name)}</a>` : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">${p.key === 'nota' ? 'Detail dan tautan' : 'Buka'}</button>`;
+    if (s === 'available') cta = p.key === 'nota' && CONFIG.notaUrl ? `<span class="row wrap" style="gap:8px"><a class="btn primary sm" data-nota-link href="${esc(notaHref())}" target="_blank" rel="noopener">Buka ${esc(p.name)}</a><button class="btn ghost sm" data-act="open-product" data-key="nota">Detail</button></span>` : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">${p.key === 'nota' ? 'Detail dan tautan' : 'Buka'}</button>`;
     else if (s === 'planned') cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
     else cta = `<button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button>`;
     return `<article class="card ptile"><div class="row between"><span class="picon">${icon(p.key)}</span>${status}</div>
@@ -150,7 +166,7 @@
     ${ent.downgraded ? `<div class="notice warn">Langganan ${esc(E.getPlan(o.sub.plan_key).name)} tidak aktif. Hak akses saat ini mengikuti paket Free. <a href="#billing">Lihat langganan</a></div>` : ''}
     ${onbHtml}
     <div class="grid g4">
-      <div class="card kpi"><div class="label">Paket</div><div class="value gradtext">${esc(plan.name)}</div><div class="sub">${o.sub.status === 'trialing' ? 'Masa uji coba' : ent.downgraded ? 'Turun ke Free' : 'Status: ' + esc(o.sub.status)}</div></div>
+      <div class="card kpi"><div class="label">Paket</div><div class="value gradtext">${esc(plan.name)}</div><div class="sub">${premiumLine() ? esc(premiumLine()) : o.sub.status === 'trialing' ? 'Masa uji coba' : ent.downgraded ? 'Turun ke Free' : 'Status: ' + esc(o.sub.status)}</div></div>
       <div class="card kpi"><div class="label">Masa aktif</div><div class="value">${left === null ? '∞' : Math.max(left, 0) + ' hari'}</div><div class="sub">${o.sub.current_period_end ? 'sampai ' + fmtDate(o.sub.current_period_end) : 'Tanpa tanggal berakhir'}</div></div>
       <div class="card kpi"><div class="label">Produk siap pakai</div><div class="value">${avail}<span class="muted" style="font-size:1rem"> / ${E.PRODUCTS.length}</span></div><div class="sub">${mine.length - avail} dalam paket Anda sedang dikembangkan</div></div>
       <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${fmtN(ent.limits.users)}</div></div>
@@ -173,8 +189,8 @@
   function productSheet(key) {
     const p = E.getProduct(key), s = E.productState(st.ent, key), need = E.minPlanFor({ product: key });
     let body;
-    if (p.key === 'nota') body = `<p class="muted">Radar Nota yang sudah berjalan tetap berada di aplikasinya sendiri dan tidak diubah oleh portal ini.</p>
-      ${CONFIG.notaUrl ? `<a class="btn primary block" style="margin-top:14px" href="${esc(CONFIG.notaUrl)}" rel="noopener">Buka Radar Nota</a>` : `<div class="notice info" style="margin-top:14px">Tautan ke aplikasi Radar Nota belum dikonfigurasi. Isi <span class="mono">notaUrl</span> pada <span class="mono">RADAR_CONFIG</span> (portal/src/config.js).</div>`}
+    if (p.key === 'nota') body = `<p class="muted">Radar Nota berjalan di aplikasinya sendiri (Blogger) dan tidak diubah oleh portal ini.</p>
+      ${CONFIG.notaUrl ? `<a class="btn primary block" data-nota-link style="margin-top:14px" href="${esc(notaHref())}" target="_blank" rel="noopener">Buka Radar Nota</a><p class="faint" style="font-size:.8rem;margin-top:8px">Dibuka di tab baru. Masuk ke Radar Nota memakai akun Radar Nota yang sudah ada; sambungan akun otomatis (SSO) belum tersedia.</p>` : `<div class="notice info" style="margin-top:14px">Tautan ke aplikasi Radar Nota belum dikonfigurasi. Isi <span class="mono">notaUrl</span> pada <span class="mono">RADAR_CONFIG</span> (portal/src/config.js).</div>`}
       <div class="notice" style="margin-top:10px">Premium Radar Nota belum terhubung ke langganan terpusat. Sambungan akan dibuat setelah skema langganan lama diaudit.</div>`;
     else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan (Tahap ${p.stage}) dan belum dapat dipakai.</p>`;
     return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${p.status === 'live' ? 'live' : ''}">${p.status === 'live' ? 'Aktif' : 'Direncanakan'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
@@ -189,7 +205,7 @@
     if (!tabs.some(t => t[0] === st.orgTab)) st.orgTab = 'members';
     const tabHtml = tabs.length > 1 ? `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${st.orgTab === k}" data-act="org-tab" data-tab="${k}">${l}</button>`).join('')}</div>` : '';
     const body = st.orgTab === 'roles' ? rolesTab() : st.orgTab === 'structure' ? structureTab() : membersTab();
-    return `<div class="page-head"><div><h1>${isUmkm() ? 'Tim' : 'Organisasi'}</h1><p>${esc(o.name)} · ${E.SEGMENTS[o.segment]} · ${usedUsers()} anggota</p></div></div>${tabHtml}${body}`;
+    return `<div class="page-head"><div><h1>${isUmkm() ? 'Tim' : 'Organisasi'}</h1><p>${esc(o.name)} · ${E.SEGMENTS[o.segment]} · ${usedUsers()} anggota</p></div></div>${o.legacy_only ? '<div class="notice warn" style="margin-bottom:14px">Fondasi organisasi (schema eco) belum diaktifkan di Supabase. Anggota tim, cabang, dan role belum tersedia; saat ini hanya akun Anda yang tampil.</div>' : ''}${tabHtml}${body}`;
   }
 
   function membersTab() {
@@ -246,7 +262,8 @@
     return `<div class="page-head"><div><h1>Langganan</h1><p>${esc(o.name)}</p></div></div>
     <div class="stack" style="gap:14px">
       <div class="notice warn">Mode prototipe: perubahan paket di sini hanya simulasi lokal. Pada produksi, status langganan hanya ditetapkan server setelah pembayaran terverifikasi, tidak pernah dari browser.</div>
-      <div class="notice">Premium Radar Nota belum terhubung ke langganan terpusat ini. Sambungan akan dibuat setelah skema langganan lama diaudit.</div>
+      ${o.legacy_only ? '<div class="notice warn">Fondasi organisasi (schema <span class="mono">eco</span>) belum diaktifkan di Supabase, sehingga langganan terpusat belum tersedia. Yang tampil hanyalah status Premium Radar Nota yang dibaca (hanya-baca) dari tabel lama.</div>' : ''}
+      <div class="notice">${premiumLine() ? esc(premiumLine()) + '. Dibaca dari tabel subscriptions Radar Nota (hanya baca); tabel itu tetap sumber kebenaran. Pemetaan Premium ke paket ekosistem belum diputuskan.' : 'Premium Radar Nota belum terhubung ke langganan terpusat ini.'}</div>
       <section class="card glow"><div class="row between wrap"><div><div class="muted" style="font-size:.8rem">Paket berlaku</div><div class="kpi"><div class="value gradtext">${esc(plan.name)}</div></div></div><span class="badge ${o.sub.status === 'active' ? 'live' : o.sub.status === 'trialing' ? 'plan' : 'bad'}">${stLabel}</span></div>
         <div class="grid g3" style="margin-top:14px"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${fmtDate(o.sub.current_period_end)}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${o.sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(o.sub.source)}</div></div></div>
         ${ent.downgraded ? '<div class="notice warn" style="margin-top:12px">Langganan tidak aktif, sehingga hak akses mengikuti paket Free.</div>' : ''}
@@ -348,7 +365,7 @@
     const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault();
     const v = id => (f.querySelector('#' + id) || {}).value || '';
     const k = f.dataset.form;
-    if (k === 'login') D.signIn(v('em')).then(async u => { st.user = u; await refresh(); go(location.hash.replace('#', '') || 'dashboard'); }).catch(e => { st.toast = { msg: ERR[e.message] || e.message, err: true }; render(); });
+    if (k === 'login') D.signIn(v('em'), v('pw')).then(async u => { st.user = u; await refresh(); go(location.hash.replace('#', '') || 'dashboard'); }).catch(e => { st.toast = { msg: ERR[e.message] || e.message, err: true }; render(); });
     if (k === 'add-member') act(() => D.addMember(st.orgId, v('am-e'), v('am-r')), 'Undangan ditambahkan');
     if (k === 'add-branch') act(() => D.addBranch(st.orgId, v('br')), 'Cabang ditambahkan');
     if (k === 'add-dept') act(() => D.addDepartment(st.orgId, v('dp')), 'Departemen ditambahkan');
@@ -363,8 +380,8 @@
 
   (async function init() {
     const p = location.hash.replace('#', ''); if (['dashboard', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
-    st.user = await D.getSession();
-    if (st.user) await refresh();
+    if (window.RadarBoot) D = await window.RadarBoot();
+    try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; }
     render();
   })();
   window.__radar = { st, E, D }; // untuk pengujian
