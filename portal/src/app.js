@@ -87,7 +87,10 @@
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
     const pages = { dashboard: dashboardView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView, nota: notaView };
-    root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
+    let pageHtml;
+    try { pageHtml = (pages[st.page] || dashboardView)(); }
+    catch (e) { console.error('Halaman gagal ditampilkan', e); pageHtml = `<div class="notice warn" role="alert"><b>Halaman ini gagal ditampilkan.</b> ${esc((e && e.message) || e)}<br><span class="faint" style="font-size:.8rem">Bagian lain portal tetap dapat dipakai. Pilih menu lain atau muat ulang halaman.</span></div>`; }
+    root.innerHTML = shell(pageHtml) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
     bindAfter();
   }
 
@@ -440,14 +443,17 @@
   });
   window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'catalog', 'org', 'billing', 'account', 'nota'].includes(p)) { st.page = p; st.overlay = null; render(); } });
 
+  window.__radar = { st, E, get D() { return D; } }; // untuk pengujian; didefinisikan SEBELUM init agar init tidak pernah gagal karenanya
+
   (async function init() {
-    const p = location.hash.replace('#', ''); if (['dashboard', 'catalog', 'org', 'billing', 'account', 'nota'].includes(p)) st.page = p;
     try {
-      if (window.RadarBoot) D = await window.RadarBoot(); else D = window.RadarData || D;
-      if (D) { try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; } }
-    } catch (e) { window.__bootError = window.__bootError || (e && e.message) || 'Gagal memulai portal.'; D = null; }
-    window.__radar.D = D;
-    render();
+      const p = location.hash.replace('#', ''); if (['dashboard', 'catalog', 'org', 'billing', 'account', 'nota'].includes(p)) st.page = p;
+      try {
+        if (typeof window.RadarBoot === 'function') D = await window.RadarBoot();
+        else { D = window.RadarData || D || null; if (!D) window.__bootError = 'Adapter Supabase (adapter-supabase.js) tidak termuat.'; }
+        if (D) { try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; window.__bootError = window.__bootError || ('Sesi tidak dapat dibaca: ' + ((e && e.message) || e)); } }
+      } catch (e) { window.__bootError = window.__bootError || (e && e.message) || 'Gagal memulai portal.'; D = null; }
+    } catch (e) { window.__bootError = (e && e.message) || 'Gagal memulai portal.'; }
+    render(); // selalu dirender, apa pun yang terjadi di atas
   })();
-  window.__radar = { st, E, D }; // untuk pengujian
 })();
