@@ -2,7 +2,7 @@
 // Hanya boleh berisi nilai publik.
 // DILARANG memasukkan service_role key atau secret.
 
-window.RADAR_CONFIG = {
+window.RADAR_CONFIG = Object.freeze({
   // Supabase bersama Radar Business Ecosystem dan Radar Nota.
   supabaseUrl: 'https://renfwkjadjokdsruwrgo.supabase.co',
 
@@ -13,9 +13,9 @@ window.RADAR_CONFIG = {
 
   // Pembacaan status Premium dari tabel subscriptions lama.
   // Belum diaktifkan sampai pemetaan dan pengujian kolom dikonfirmasi.
-  legacy: {
+  legacy: Object.freeze({
     statusColumn: '',
-    activeValues: [],
+    activeValues: Object.freeze([]),
     endColumn: ''
-  }
-};
+  })
+});
