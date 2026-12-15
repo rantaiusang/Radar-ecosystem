@@ -40,7 +40,7 @@
   const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k] || IC.grid}"/></svg>`;
 
   const st = { user: null, orgs: [], orgId: null, org: null, ent: null, page: 'dashboard', orgTab: 'members', catFilter: 'all',
-    overlay: null, toast: null, onbDismissed: false, authMode: 'login', authBusy: false };
+    overlay: null, toast: null, onbDismissed: false, authMode: 'login', authBusy: false, authDraft: { name: '', email: '' } };
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
   const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
@@ -128,8 +128,8 @@
       <p class="hero-sub">Satu akun untuk Nota, Accounting, POS, Inventory, CRM, HR, Tax, dan ERP, dari UMKM sampai korporasi.</p>
       <form class="card stack" data-form="auth" novalidate>
         <h2>${title}</h2>${tabs}
-        ${mode === 'register' ? '<div class="field"><label for="auth-name">Nama lengkap</label><input id="auth-name" class="input" type="text" autocomplete="name" maxlength="120" placeholder="Nama Anda" required></div>' : ''}
-        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" value="${!live && mode === 'login' ? 'andi@contoh.id' : ''}" placeholder="nama@email.com" required></div>
+        ${mode === 'register' ? `<div class="field"><label for="auth-name">Nama lengkap</label><input id="auth-name" class="input" type="text" autocomplete="name" maxlength="120" placeholder="Nama Anda" value="${esc(st.authDraft.name)}" required></div>` : ''}
+        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" value="${esc(st.authDraft.email || (!live && mode === 'login' ? 'andi@contoh.id' : ''))}" placeholder="nama@email.com" required></div>
         ${live && mode !== 'reset' ? `<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" placeholder="Minimal 6 karakter" required></div>` : ''}
         ${live && mode === 'register' ? '<div class="field"><label for="pw2">Ulangi kata sandi</label><input id="pw2" class="input" type="password" autocomplete="new-password" required></div>' : ''}
         <button class="btn primary block" type="submit" ${st.authBusy ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
@@ -357,7 +357,7 @@
     if (a === 'overlay-bg') { if (ev.target === el) { st.overlay = null; render(); } return; }
     if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
     const h = {
-      'auth-mode': () => { st.authMode = el.dataset.mode; render(); },
+      'auth-mode': () => { const f = document.querySelector('[data-form=auth]'); if (f) { const g = id => (f.querySelector('#' + id) || {}).value; st.authDraft = { name: g('auth-name') != null ? g('auth-name') : st.authDraft.name, email: g('em') != null ? g('em') : st.authDraft.email }; } st.authMode = el.dataset.mode; render(); },
       nav: () => go(el.dataset.page), close: () => { st.overlay = null; render(); },
       'open-product': () => { st.overlay = { type: 'product', key: el.dataset.key }; render(); },
       'open-notif': () => { st.overlay = { type: 'notif' }; render(); }, 'open-search': () => { st.overlay = { type: 'search' }; render(); },
@@ -390,9 +390,10 @@
     if (k === 'auth') {
       if (st.authBusy || !D) return;
       const mode = st.authMode || 'login', email = v('em').trim(), pw = v('pw');
+      st.authDraft = { name: v('auth-name').trim() || st.authDraft.name, email };
       const fail = m => { st.authBusy = false; st.toast = { msg: m, err: true }; render(); };
       if (!email) return fail('Email wajib diisi.');
-      if (mode !== 'reset' && D.mode === 'supabase' && pw.length < 6) return fail('Kata sandi minimal 6 karakter.');
+      if (mode !== 'reset' && D.mode === 'supabase' && pw.length < 6) return fail('Kata sandi minimal 6 karakter. Nama dan email tetap tersimpan, cukup isi kata sandi baru.');
       if (mode === 'register' && pw !== v('pw2')) return fail('Ulangi kata sandi tidak sama.');
       st.authBusy = true; render();
       (async () => {
@@ -403,7 +404,7 @@
             if (!r || !r.user) { st.authBusy = false; st.authMode = 'login'; st.toast = { msg: 'Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.' }; return render(); }
             st.user = r.user;
           } else st.user = await D.signIn(email, pw);
-          st.authBusy = false; await refresh(); go(location.hash.replace('#', '') || 'dashboard');
+          st.authBusy = false; st.authDraft = { name: '', email: '' }; await refresh(); go(location.hash.replace('#', '') || 'dashboard');
         } catch (e) { st.user = null; fail(ERR[e.message] || e.message); }
       })();
     }
