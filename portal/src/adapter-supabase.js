@@ -11,7 +11,7 @@
     }
 
     try {
-      if (!root.supabase || !root.supabase.createClient) {
+      if (!root.supabase || typeof root.supabase.createClient !== 'function') {
         const target = root.document && (root.document.head || root.document.documentElement);
         if (!target || typeof root.document.createElement !== 'function') {
           throw new Error('DOM tidak tersedia untuk memuat Supabase JS.');
@@ -32,6 +32,13 @@
         throw new Error('Objek Supabase tidak tersedia setelah skrip dimuat.');
       }
 
+      const adapterFn = typeof RadarSupabaseAdapter === 'function'
+        ? RadarSupabaseAdapter
+        : (typeof root.RadarSupabaseAdapter === 'function' ? root.RadarSupabaseAdapter : null);
+      if (!adapterFn) {
+        throw new Error('RadarSupabaseAdapter tidak tersedia.');
+      }
+
       const sb = root.supabase.createClient(
         C.supabaseUrl,
         C.supabaseAnonKey,
@@ -45,7 +52,7 @@
       );
 
       root.RadarSupabaseClient = sb;
-      root.RadarData = RadarSupabaseAdapter(sb, C);
+      root.RadarData = adapterFn(sb, C);
       return root.RadarData;
 
     } catch (e) {
