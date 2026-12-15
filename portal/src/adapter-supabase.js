@@ -37,22 +37,40 @@
     async function me() { const r = await sb.auth.getUser(); return r && r.data && r.data.user; }
     const toUser = u => u ? { id: u.id, email: u.email, name: (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || (u.email || '').split('@')[0] } : null;
 
-    /** true / false / null (null = tidak diketahui: pemetaan kolom belum dikonfigurasi atau tabel tak terbaca). Hanya-baca. */
-    async function legacyPremium() {
-      if (!L.statusColumn || !Array.isArray(L.activeValues) || !L.activeValues.length) return null;
+    const SUB_STATUS = ['status', 'subscription_status', 'plan_status', 'state'];
+    const SUB_END = ['current_period_end', 'expires_at', 'expired_at', 'end_date', 'ends_at', 'valid_until', 'premium_until', 'period_end', 'end_at'];
+    const SUB_ACTIVE = ['active', 'aktif', 'paid', 'premium', 'trialing'];
+    /** Hanya-baca. value: true/false/null (null = belum dapat dipastikan). Kolom dikenali dari baris milik sendiri (RLS) atau dari config. */
+    async function premiumInfo() {
+      const info = { value: null, statusColumn: L.statusColumn || '', endColumn: L.endColumn || '', end: null, rows: 0, problems: [] };
       try {
         const r = await sb.from('subscriptions').select('*'); // RLS: hanya baris milik sendiri
-        if (r.error) return null;
+        if (r.error) { info.problems.push('Tabel subscriptions tidak dapat dibaca: ' + r.error.message + ' (izin akses atau RLS, bukan berarti kolom tidak ada).'); return info; }
+        const rows = r.data || []; info.rows = rows.length;
+        if (!rows.length) { info.value = false; info.problems.push('Tidak ada baris langganan milik akun ini yang terlihat. Dianggap Free. Jika Anda sudah membayar, kemungkinan baris tersaring RLS atau belum dibuat.'); return info; }
+        const keys = Object.keys(rows[0]);
+        if (!info.statusColumn) info.statusColumn = SUB_STATUS.find(k => keys.includes(k)) || '';
+        if (!info.endColumn) info.endColumn = SUB_END.find(k => keys.includes(k)) || '';
+        const act = (L.activeValues && L.activeValues.length) ? L.activeValues : SUB_ACTIVE;
+        if (!info.statusColumn) { info.problems.push('Kolom status langganan tidak dikenali. Kolom terbaca: ' + keys.join(', ') + '. Isi RADAR_CONFIG.legacy.statusColumn dan activeValues.'); return info; }
         const now = Date.now();
-        return (r.data || []).some(x => L.activeValues.includes(x[L.statusColumn]) &&
-          (!L.endColumn || !x[L.endColumn] || new Date(x[L.endColumn]).getTime() > now));
-      } catch (e) { return null; }
+        let best = null;
+        const live = rows.filter(x => act.includes(String(x[info.statusColumn]).toLowerCase()) || act.includes(x[info.statusColumn]));
+        // tanggal perangkat hanya dipakai untuk MENYEMBUNYIKAN Premium yang tampak kedaluwarsa; penegakan sebenarnya oleh RLS dengan waktu server
+        const valid = live.filter(x => !info.endColumn || !x[info.endColumn] || new Date(x[info.endColumn]).getTime() > now);
+        info.value = valid.length > 0;
+        best = (valid[0] || live[0] || null); if (best && info.endColumn) info.end = best[info.endColumn] || null;
+        if (live.length && !valid.length) info.problems.push('Langganan ditemukan tetapi masa aktif sudah lewat (menurut jam perangkat). Status akhir tetap ditentukan server.');
+        info.statusValues = rows.map(x => x[info.statusColumn]);
+      } catch (e) { info.problems.push('Pemeriksaan subscriptions gagal: ' + ((e && e.message) || e)); info.value = null; }
+      return info;
     }
-
+    async function legacyPremium() { return (await premiumInfo()).value; }
     const writeBlocked = async () => { if (!(await ecoAvailable())) throw new Error('legacy_mode'); };
 
     return {
       mode: 'supabase',
+      getClient() { return sb; },
       async ecoMode() { return (await ecoAvailable()) ? 'eco' : 'legacy'; },
       async getSession() { return toUser(await me()); },
       async signIn(email, password) {
@@ -74,9 +92,9 @@
         return rows.map(r => ({ id: r.organizations.id, name: r.organizations.name, segment: r.organizations.segment, role: r.role_key }));
       },
       async getOrg(id) {
-        const u = await me(), prem = await legacyPremium();
+        const u = await me(), pinfo = await premiumInfo(), prem = pinfo.value;
         if (!(await ecoAvailable())) {
-          return { id, name: 'Ruang kerja pribadi', segment: 'umkm', role: 'owner', legacy_only: true, legacy_premium: prem,
+          return { id, name: 'Ruang kerja pribadi', segment: 'umkm', role: 'owner', legacy_only: true, legacy_premium: prem, legacy_premium_info: pinfo,
             members: [Object.assign({ user_id: u.id, role_key: 'owner', status: 'active' }, toUser(u))],
             branches: [], departments: [], addons: [], usage: { tx: 0, storage_mb: 0 }, waitlist: [], audit: [],
             sub: { plan_key: 'free', status: 'active', billing_cycle: 'monthly', current_period_end: null, source: 'legacy_nota_premium' } };
@@ -91,7 +109,7 @@
         const mine = members.find(x => x.user_id === u.id);
         // Nama/email anggota lain belum terbaca: policy profiles hanya mengizinkan profil sendiri (perlu keputusan, lihat docs).
         return Object.assign(ok(o), { role: mine ? mine.role_key : 'employee', members, branches: ok(b), departments: ok(d),
-          sub: ok(s), addons: ok(a), usage: { tx: 0, storage_mb: 0 }, waitlist: [], audit: [], legacy_premium: prem });
+          sub: ok(s), addons: ok(a), usage: { tx: 0, storage_mb: 0 }, waitlist: [], audit: [], legacy_premium: prem, legacy_premium_info: pinfo });
       },
       async createOrg(name, segment) { await writeBlocked(); return ok(await eco().rpc('create_organization', { p_name: name, p_segment: segment })); },
       async addMember(orgId, userId, role) { await writeBlocked(); ok(await eco().rpc('add_member', { p_org: orgId, p_user: userId, p_role: role })); },
