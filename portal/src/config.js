@@ -9,7 +9,7 @@ window.RADAR_CONFIG = {
   // Isi dengan anon public key dari Supabase Dashboard.
   // Jangan gunakan service_role key.
   // Kosong berarti portal tetap memakai mode demo.
-  supabaseAnonKey: '',
+  supabaseAnonKey: 'sb_publishable_2sCeF_pYZTIV_RO0lFOzOQ_3J89t7NM',
 
   // Pembacaan status Premium dari tabel subscriptions lama.
   // Belum diaktifkan sampai pemetaan dan pengujian kolom dikonfirmasi.
