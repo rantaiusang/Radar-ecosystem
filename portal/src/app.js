@@ -1,13 +1,8 @@
 (function () {
   'use strict';
   const E = window.RadarEnt; let D = window.RadarData;
-  const CONFIG = Object.assign({ notaUrl: '', orgHint: false }, window.RADAR_CONFIG || {});
-  /** Tautan ke Radar Nota. Parameter organisasi hanya hint opsional (mati secara default), bukan autentikasi. */
-  function notaHref() {
-    if (!CONFIG.notaUrl) return '';
-    if (!CONFIG.orgHint || !st.orgId) return CONFIG.notaUrl;
-    try { const u = new URL(CONFIG.notaUrl); u.searchParams.set('radar_org', st.orgId); return u.toString(); } catch (e) { return CONFIG.notaUrl; }
-  }
+  const CONFIG = Object.assign({}, window.RADAR_CONFIG || {});
+  const N = window.RadarNota;
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtN = n => n === null ? 'Tanpa batas' : Number(n).toLocaleString('id-ID');
@@ -91,15 +86,16 @@
     const root = $('#root');
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
-    const pages = { dashboard: dashboardView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
+    const pages = { dashboard: dashboardView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView, nota: notaView };
     root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
     bindAfter();
   }
 
   function shell(content) {
     const nav = NAV(), n = st.org ? notifications().length : 0;
-    const side = nav.map(([k, l, i]) => `<button class="nav" data-act="nav" data-page="${k}" ${st.page === k ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></button>`).join('');
-    const bot = nav.map(([k, l, i]) => `<button data-act="nav" data-page="${k}" ${st.page === k ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></button>`).join('');
+    const cur = k => st.page === k || (k === 'catalog' && st.page === 'nota');
+    const side = nav.map(([k, l, i]) => `<button class="nav" data-act="nav" data-page="${k}" ${cur(k) ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></button>`).join('');
+    const bot = nav.map(([k, l, i]) => `<button data-act="nav" data-page="${k}" ${cur(k) ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></button>`).join('');
     const orgSel = st.orgs.length ? `<label class="sr" for="orgsel">Organisasi aktif</label><select id="orgsel" class="orgsel" data-act="switch-org">${st.orgs.map(o => `<option value="${esc(o.id)}" ${o.id === st.orgId ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>` : '';
     return `<div class="app">
       <aside class="side"><div class="brand"><span class="logo"></span>RADAR</div>${side}<div class="grow"></div>
@@ -162,7 +158,7 @@
     const status = p.status === 'live' ? '<span class="badge live">Aktif</span>' : p.status === 'beta' ? '<span class="badge vio">Beta</span>' : '<span class="badge">Direncanakan · Tahap ' + p.stage + '</span>';
     const access = s === 'locked' ? `<span class="badge warn">Perlu paket ${esc(E.getPlan(need).name)}</span>` : '<span class="badge plan">Termasuk paket Anda</span>';
     let cta;
-    if (s === 'available') cta = p.key === 'nota' && CONFIG.notaUrl ? `<span class="row wrap" style="gap:8px"><a class="btn primary sm" data-nota-link href="${esc(notaHref())}" target="_blank" rel="noopener">Buka ${esc(p.name)}</a><button class="btn ghost sm" data-act="open-product" data-key="nota">Detail</button></span>` : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">${p.key === 'nota' ? 'Detail dan tautan' : 'Buka'}</button>`;
+    if (s === 'available') cta = p.key === 'nota' && N ? `<span class="row wrap" style="gap:8px"><button class="btn primary sm" data-act="nav" data-page="nota">Buka ${esc(p.name)}</button><button class="btn ghost sm" data-act="open-product" data-key="nota">Detail</button></span>` : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Detail</button>`;
     else if (s === 'planned') cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
     else cta = `<button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button>`;
     return `<article class="card ptile"><div class="row between"><span class="picon">${icon(p.key)}</span>${status}</div>
@@ -208,12 +204,29 @@
     ${list.length ? `<div class="grid g3">${list.map(p => productTile(p)).join('')}</div>` : `<div class="empty"><div class="picon">${icon('grid')}</div><h3>Tidak ada produk</h3><p>Ganti filter untuk melihat produk lain.</p></div>`}`;
   }
 
+  /* ---------- Radar Nota (modul internal) ---------- */
+  function notaCloudFor() {
+    const key = [st.orgId, st.user && st.user.id, D && D.mode].join('|');
+    if (st.notaCloudKey === key) return st.notaCloud;
+    st.notaCloudKey = key; st.notaCloud = null;
+    if (!N || !D || !st.user) return null;
+    if (D.mode === 'supabase' && typeof D.getClient === 'function') st.notaCloud = N.SupabaseCloud(D.getClient(), st.user.id, CONFIG.nota || {}, st.orgId);
+    else if (D.mode !== 'supabase') st.notaCloud = N.DemoCloud(st.orgId);
+    return st.notaCloud;
+  }
+  function notaView() {
+    if (!N) return `<div class="notice warn">Modul Radar Nota gagal dimuat. Bangun ulang portal (node portal/build.js).</div>`;
+    const lp = st.org.legacy_premium;
+    return N.view({ orgId: st.orgId, orgName: st.org.name, mode: D.mode, userId: st.user.id, premium: D.mode === 'supabase' ? (lp === true || lp === false ? lp : null) : true,
+      premiumInfo: st.org.legacy_premium_info || null, cloud: notaCloudFor(), rerender: render, toast });
+  }
+
   function productSheet(key) {
     const p = E.getProduct(key), s = E.productState(st.ent, key), need = E.minPlanFor({ product: key });
     let body;
-    if (p.key === 'nota') body = `<p class="muted">Radar Nota berjalan di aplikasinya sendiri (Blogger) dan tidak diubah oleh portal ini.</p>
-      ${CONFIG.notaUrl ? `<a class="btn primary block" data-nota-link style="margin-top:14px" href="${esc(notaHref())}" target="_blank" rel="noopener">Buka Radar Nota</a><p class="faint" style="font-size:.8rem;margin-top:8px">Dibuka di tab baru. Masuk ke Radar Nota memakai akun Radar Nota yang sudah ada; sambungan akun otomatis (SSO) belum tersedia.</p>` : `<div class="notice info" style="margin-top:14px">Tautan ke aplikasi Radar Nota belum dikonfigurasi. Isi <span class="mono">notaUrl</span> pada <span class="mono">RADAR_CONFIG</span> (portal/src/config.js).</div>`}
-      <div class="notice" style="margin-top:10px">Premium Radar Nota belum terhubung ke langganan terpusat. Sambungan akan dibuat setelah skema langganan lama diaudit.</div>`;
+    if (p.key === 'nota') body = `<p class="muted">Radar Nota sudah menjadi modul di dalam portal ini: nota, invoice, kuitansi, dan tanda terima, dengan identitas usaha, pelanggan, barang, cetak/PDF, dan WhatsApp.</p>
+      <button class="btn primary block" style="margin-top:14px" data-act="nav" data-page="nota">Buka Radar Nota</button>
+      <div class="notice" style="margin-top:10px">Membuat dan mencetak dokumen gratis. Penyimpanan cloud, riwayat, dan laporan untuk Premium (Rp20.000/bulan).${premiumLine() ? ' ' + esc(premiumLine()) + '.' : ''}</div>`;
     else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan (Tahap ${p.stage}) dan belum dapat dipakai.</p>`;
     return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${p.status === 'live' ? 'live' : ''}">${p.status === 'live' ? 'Aktif' : 'Direncanakan'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
       <div style="margin-top:16px">${body}</div>
@@ -425,10 +438,10 @@
     if (ev.key === 'Escape' && st.overlay) { st.overlay = null; render(); }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k' && st.user) { ev.preventDefault(); st.overlay = { type: 'search' }; render(); }
   });
-  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
+  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'catalog', 'org', 'billing', 'account', 'nota'].includes(p)) { st.page = p; st.overlay = null; render(); } });
 
   (async function init() {
-    const p = location.hash.replace('#', ''); if (['dashboard', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
+    const p = location.hash.replace('#', ''); if (['dashboard', 'catalog', 'org', 'billing', 'account', 'nota'].includes(p)) st.page = p;
     try {
       if (window.RadarBoot) D = await window.RadarBoot(); else D = window.RadarData || D;
       if (D) { try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; } }
