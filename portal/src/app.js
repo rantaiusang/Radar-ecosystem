@@ -34,7 +34,7 @@
   const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k] || IC.grid}"/></svg>`;
 
   const st = { user: null, orgs: [], orgId: null, org: null, ent: null, page: 'dashboard', orgTab: 'members', catFilter: 'all',
-    overlay: null, toast: null, onbDismissed: false, notaPreview: null };
+    overlay: null, toast: null, onbDismissed: false, notaPreview: null, authMode: 'login', authBusy: false };
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
   const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
@@ -110,88 +110,30 @@
 
   function loginView() {
     const live = D.mode === 'supabase';
+    const mode = st.authMode || 'login';
+    const title = mode === 'register' ? 'Buat akun Radar' : mode === 'reset' ? 'Atur ulang kata sandi' : 'Masuk ke akun Anda';
+    const submit = mode === 'register' ? 'Daftar' : mode === 'reset' ? 'Kirim tautan reset' : (live ? 'Masuk' : 'Masuk ke mode demo');
+    const authTabs = live ? `<div class="row wrap" style="gap:8px"><button type="button" class="btn ${mode === 'login' ? 'primary' : ''}" data-act="auth-mode" data-mode="login">Masuk</button><button type="button" class="btn ${mode === 'register' ? 'primary' : ''}" data-act="auth-mode" data-mode="register">Daftar</button></div>` : '';
     return `<div class="login"><div class="box">
       <div class="brand" style="margin-bottom:26px"><span class="logo"></span>RADAR BUSINESS ECOSYSTEM</div>
       <h1 style="font-size:2rem">One Ecosystem.<br><span class="gradtext">Every Business Operation.</span></h1>
       <p class="hero-sub">Satu akun untuk Nota, Accounting, POS, Inventory, CRM, HR, Tax, dan ERP, dari UMKM sampai korporasi.</p>
-      <form class="card stack" data-form="login" novalidate>
-        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" value="${live ? '' : 'andi@contoh.id'}" required></div>
-        ${live ? '<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="current-password" required></div>' : ''}
-        <button class="btn primary block" type="submit">${live ? 'Masuk' : 'Masuk ke mode demo'}</button>
-                ${live ? '<div class="notice info">Gunakan akun Radar Nota yang sama (Supabase Auth yang sama). Belum punya akun? Daftar lebih dulu di Radar Nota. Sesi portal terpisah dari sesi Radar Nota; Anda mungkin perlu masuk di masing-masing aplikasi.</div>' : '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>'}
-        ${window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}). Portal memakai mode demo.</div>` : ''}
+      <form class="card stack" data-form="auth" novalidate>
+        <h2>${title}</h2>
+        ${authTabs}
+        ${mode === 'register' ? `<div class="field"><label for="auth-name">Nama lengkap</label><input id="auth-name" class="input" type="text" autocomplete="name" minlength="2" maxlength="120" placeholder="Nama Anda" required></div>` : ''}
+        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" placeholder="nama@email.com" required></div>
+        ${mode !== 'reset' ? `<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" minlength="6" placeholder="Minimal 6 karakter" required></div>` : ''}
+        ${mode === 'register' ? `<div class="field"><label for="pw2">Ulangi kata sandi</label><input id="pw2" class="input" type="password" autocomplete="new-password" minlength="6" placeholder="Ulangi kata sandi" required></div>` : ''}
+        <button class="btn primary block" type="submit" ${st.authBusy ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
+        ${live && mode === 'login' ? `<button type="button" class="btn ghost block" data-act="auth-mode" data-mode="reset">Lupa kata sandi?</button><p class="muted" style="font-size:.84rem;text-align:center">Belum punya akun? <button type="button" class="btn ghost sm" data-act="auth-mode" data-mode="register">Daftar di sini</button></p>` : ''}
+        ${live && mode !== 'login' ? `<p class="muted" style="font-size:.84rem;text-align:center">Sudah punya akun? <button type="button" class="btn ghost sm" data-act="auth-mode" data-mode="login">Kembali masuk</button></p>` : ''}
+        ${!live ? '<div class="notice info">Mode demo aktif karena konfigurasi Supabase belum tersedia. Daftar dan reset password hanya tersedia setelah koneksi Supabase aktif.</div>' : '<div class="notice info">Gunakan akun Supabase yang sama dengan Radar Nota. Jika konfirmasi email aktif, periksa kotak masuk setelah mendaftar.</div>'}
+        ${window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}).</div>` : ''}
+        ${st.authMessage ? `<div class="notice info" role="status">${esc(st.authMessage)}</div>` : ''}
       </form>
       <div class="chips"><span class="badge">UMKM</span><span class="badge">Business</span><span class="badge">Corporate</span></div>
     </div></div>`;
-  }
-
-  function emptyOrgView() {
-    return `<div class="page-head"><div><h1>Selamat datang</h1><p>Buat organisasi pertama Anda untuk mulai memakai produk RADAR.</p></div></div>${createOrgForm()}`;
-  }
-
-  function productTile(p, opts) {
-    const s = E.productState(st.ent, p.key), inWl = st.org.waitlist.includes(p.key), need = E.minPlanFor({ product: p.key });
-    const status = p.status === 'live' ? '<span class="badge live">Aktif</span>' : p.status === 'beta' ? '<span class="badge vio">Beta</span>' : '<span class="badge">Direncanakan · Tahap ' + p.stage + '</span>';
-    const access = s === 'locked' ? `<span class="badge warn">Perlu paket ${esc(E.getPlan(need).name)}</span>` : '<span class="badge plan">Termasuk paket Anda</span>';
-    let cta;
-    if (s === 'available') cta = p.key === 'nota'
-      ? `<span class="row wrap" style="gap:8px"><button class="btn primary sm" data-act="open-nota">Buka Radar Nota</button><button class="btn ghost sm" data-act="open-product" data-key="nota">Detail</button></span>`
-      : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Buka</button>`;
-    else if (s === 'planned') cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
-    else cta = `<button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button>`;
-    return `<article class="card ptile"><div class="row between"><span class="picon">${icon(p.key)}</span>${status}</div>
-      <div><h3>${esc(p.name)}</h3><p class="muted" style="font-size:.9rem;margin-top:4px">${esc(p.tagline)}</p></div>
-      <div class="tag row wrap between" style="gap:8px">${opts && opts.hideAccess ? '' : access}${cta}</div></article>`;
-  }
-
-  function dashboardView() {
-    const o = st.org, ent = st.ent, plan = E.getPlan(ent.plan_key), left = E.daysLeft(o.sub);
-    const mine = E.PRODUCTS.filter(p => E.productState(ent, p.key) !== 'locked');
-    const avail = mine.filter(p => p.status !== 'planned').length;
-    const meters = [['Pengguna', usedUsers(), ent.limits.users, fmtN],
-      ['Transaksi bulan ini', o.usage.tx, ent.limits.tx_per_month, fmtN], ['Penyimpanan', o.usage.storage_mb, ent.limits.storage_mb, fmtMB]];
-    if (E.hasFeature(ent, 'multi_branch')) meters.push(['Cabang', Math.max(o.branches.length, 0), ent.limits.branches, fmtN]);
-    const meterHtml = meters.map(([l, u, lim, f]) => { const pct = lim === null ? 8 : Math.min(100, Math.round(u / lim * 100));
-      return `<div><div class="row between"><span>${l}</span><span class="muted mono">${f(u)} / ${lim === null ? '∞' : f(lim)}</span></div><div class="meter ${pct >= 85 ? 'hot' : ''}" role="img" aria-label="${l} ${pct}%"><i style="width:${pct}%"></i></div></div>`; }).join('');
-    const onb = [['Buat organisasi', true], ['Undang anggota tim', o.members.length > 1], ['Pilih produk yang Anda minati', o.waitlist.length > 0]];
-    const onbHtml = !st.onbDismissed && onb.some(x => !x[1]) ? `<section class="card glow"><div class="row between"><h2>Mulai dengan 3 langkah</h2><button class="btn ghost sm" data-act="dismiss-onb">Sembunyikan</button></div><div class="stack" style="margin-top:12px">${onb.map(([t, d]) => `<div class="check ${d ? 'done' : ''}"><i>${d ? '✓' : ''}</i><span>${t}</span></div>`).join('')}</div>
-      <div class="row wrap" style="margin-top:14px"><button class="btn sm" data-act="nav" data-page="org">${isUmkm() ? 'Kelola tim' : 'Kelola organisasi'}</button><button class="btn sm" data-act="nav" data-page="catalog">Lihat produk</button></div></section>` : '';
-    const audit = (E.hasFeature(ent, 'audit_log') && can('audit.read')) ? `<section class="card"><h2>Aktivitas terbaru</h2>${o.audit.length ? `<div class="stack" style="margin-top:10px">${o.audit.slice(0, 5).map(a => `<div class="row between" style="font-size:.88rem"><span>${esc(a.actor)} · <span class="mono">${esc(a.action)}</span></span><span class="faint">${fmtDate(a.at)}</span></div>`).join('')}</div>` : '<p class="muted" style="margin-top:8px">Belum ada aktivitas tercatat. Tambah anggota atau ubah role untuk melihatnya di sini.</p>'}</section>` : '';
-    return `<div class="page-head"><div><h1>Halo, ${esc(st.user.name.split(' ')[0])}</h1><p>${esc(o.name)} <span class="badge vio">${E.SEGMENTS[o.segment]}</span> <span class="badge">Anda: ${esc(E.getRole(o.role).name)}</span></p></div></div>
-    <div class="stack" style="gap:14px">
-    ${ent.downgraded ? `<div class="notice warn">Langganan ${esc(E.getPlan(o.sub.plan_key).name)} tidak aktif. Hak akses saat ini mengikuti paket Free. <a href="#billing">Lihat langganan</a></div>` : ''}
-    ${onbHtml}
-    <div class="grid g4">
-      <div class="card kpi"><div class="label">Paket</div><div class="value gradtext">${esc(plan.name)}</div><div class="sub">${premiumLine() ? esc(premiumLine()) : o.sub.status === 'trialing' ? 'Masa uji coba' : ent.downgraded ? 'Turun ke Free' : 'Status: ' + esc(o.sub.status)}</div></div>
-      <div class="card kpi"><div class="label">Masa aktif</div><div class="value">${left === null ? '∞' : Math.max(left, 0) + ' hari'}</div><div class="sub">${o.sub.current_period_end ? 'sampai ' + fmtDate(o.sub.current_period_end) : 'Tanpa tanggal berakhir'}</div></div>
-      <div class="card kpi"><div class="label">Produk siap pakai</div><div class="value">${avail}<span class="muted" style="font-size:1rem"> / ${E.PRODUCTS.length}</span></div><div class="sub">${mine.length - avail} dalam paket Anda sedang dikembangkan</div></div>
-      <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${fmtN(ent.limits.users)}</div></div>
-    </div>
-    <section><div class="row between" style="margin-bottom:10px"><h2>Produk dalam paket Anda</h2><button class="btn ghost sm" data-act="nav" data-page="catalog">Semua produk</button></div>
-      <div class="grid g3">${mine.map(p => productTile(p, { hideAccess: true })).join('')}</div></section>
-    <div class="grid g2"><section class="card"><h2 style="margin-bottom:12px">Penggunaan</h2><div class="stack" style="gap:16px">${meterHtml}</div><p class="faint" style="font-size:.78rem;margin-top:12px">Angka transaksi dan penyimpanan adalah data contoh.</p></section>${audit}</div>
-    </div>`;
-  }
-
-  function catalogView() {
-    const f = st.catFilter;
-    const list = E.PRODUCTS.filter(p => { const s = E.productState(st.ent, p.key); return f === 'all' || (f === 'mine' ? s !== 'locked' : s === 'locked'); });
-    const tabs = [['all', 'Semua'], ['mine', 'Di paket Anda'], ['locked', 'Perlu upgrade']].map(([k, l]) => `<button role="tab" aria-selected="${f === k}" data-act="cat-filter" data-f="${k}">${l}</button>`).join('');
-    return `<div class="page-head"><div><h1>Katalog produk</h1><p>Satu akun, banyak produk. Hanya Radar Nota yang berstatus aktif saat ini; lainnya masih dalam rencana pengembangan.</p></div></div>
-    <div class="tabs" role="tablist">${tabs}</div>
-    ${list.length ? `<div class="grid g3">${list.map(p => productTile(p)).join('')}</div>` : `<div class="empty"><div class="picon">${icon('grid')}</div><h3>Tidak ada produk</h3><p>Ganti filter untuk melihat produk lain.</p></div>`}`;
-  }
-
-  function productSheet(key) {
-    const p = E.getProduct(key), s = E.productState(st.ent, key), need = E.minPlanFor({ product: key });
-    let body;
-    if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
-      <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
-      <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
-    else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan (Tahap ${p.stage}) dan belum dapat dipakai.</p>`;
-    return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${p.status === 'live' ? 'live' : ''}">${p.status === 'live' ? 'Aktif' : 'Direncanakan'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
-      <div style="margin-top:16px">${body}</div>
-      <p class="muted" style="margin-top:14px;font-size:.88rem">Paket minimum: <strong>${esc(E.getPlan(need).name)}</strong>. ${s === 'locked' ? 'Organisasi ini belum memilikinya.' : 'Termasuk dalam paket organisasi ini.'}</p>`;
   }
     /* ---------- Radar Nota: modul internal tahap awal ---------- */
   function notaView() {
@@ -204,23 +146,33 @@
       const total = Math.max(0, subtotal - p.discount + p.fee);
       const remaining = Math.max(0, total - p.paid);
       return `<section class="card nota-print-area" style="background:#fff;color:#182536;border-color:#dce3eb;padding:24px">
-        <div class="row between wrap"><div><div style="font-size:.76rem;letter-spacing:.12em;color:#64748b">RADAR BUSINESS ECOSYSTEM</div><h2 style="color:#142235;margin-top:6px">${esc(p.type)}</h2></div><span style="border:1px solid #dce3eb;border-radius:20px;padding:5px 10px;color:#64748b;font-size:.75rem">PRATINJAU</span></div>
-        <div class="grid g2" style="margin-top:22px;color:#334155"><div><div style="font-size:.8rem;color:#64748b">Dari</div><strong>${esc(p.business || 'Nama usaha')}</strong></div><div><div style="font-size:.8rem;color:#64748b">Kepada</div><strong>${esc(p.customer)}</strong></div><div><div style="font-size:.8rem;color:#64748b">Tanggal transaksi</div><strong>${esc(fmtDate(p.date))}</strong></div><div><div style="font-size:.8rem;color:#64748b">Nomor dokumen</div><strong>Terbit setelah penyimpanan resmi</strong></div></div>
-        <div style="overflow-x:auto;margin-top:22px"><table style="width:100%;border-collapse:collapse;color:#263548;font-size:.88rem"><thead><tr style="background:#f1f5f9"><th style="padding:10px;text-align:left">Deskripsi</th><th style="padding:10px;text-align:right">Qty</th><th style="padding:10px;text-align:right">Harga</th><th style="padding:10px;text-align:right">Jumlah</th></tr></thead><tbody><tr><td style="padding:10px;border-bottom:1px solid #e2e8f0">${esc(p.item)}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${fmtN(p.qty)}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${money(p.price)}</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0">${money(subtotal)}</td></tr></tbody></table></div>
-        <div style="max-width:340px;margin:18px 0 0 auto;color:#334155"><div class="row between"><span>Subtotal</span><strong>${money(subtotal)}</strong></div><div class="row between"><span>Diskon</span><strong>− ${money(p.discount)}</strong></div><div class="row between"><span>Biaya tambahan</span><strong>${money(p.fee)}</strong></div><div class="row between" style="border-top:1px solid #cbd5e1;margin-top:8px;padding-top:10px;font-size:1.08rem"><strong>Total</strong><strong>${money(total)}</strong></div><div class="row between" style="margin-top:6px"><span>Dibayar</span><strong>${money(p.paid)}</strong></div><div class="row between"><span>Sisa</span><strong>${money(remaining)}</strong></div></div>
-        <div style="margin-top:20px;padding-top:12px;border-top:1px solid #e2e8f0;color:#475569;font-size:.86rem">Status pembayaran: <strong>${esc(p.payment)}</strong>${p.notes ? `<p style="margin-top:8px">Catatan: ${esc(p.notes)}</p>` : ''}</div>
+        <div class="row between wrap"><div><div style="font-size:.76rem;letter-spacing:.12em;color:#64748b">RADAR BUSINESS ECOSYSTEM</div><h2 style="color:#182536;margin-top:6px">${esc(p.type)}</h2></div><span class="badge">${esc(p.date)}</span></div>
+        <div style="border-top:2px solid #1e293b;margin:18px 0"></div>
+        <div class="grid g2" style="gap:12px"><div><div style="color:#64748b;font-size:.78rem">DARI</div><strong>${esc(p.business || 'Nama usaha')}</strong></div><div><div style="color:#64748b;font-size:.78rem">KEPADA</div><strong>${esc(p.customer || 'Pelanggan')}</strong></div></div>
+        <div style="overflow-x:auto;margin-top:22px"><table class="t"><thead><tr><th>Barang / jasa</th><th>Qty</th><th>Harga</th><th>Total</th></tr></thead><tbody><tr><td>${esc(p.item)}</td><td>${p.qty}</td><td>${money(p.price)}</td><td>${money(subtotal)}</td></tr></tbody></table></div>
+        <div style="max-width:300px;margin:18px 0 0 auto" class="stack">
+          <div class="row between"><span>Subtotal</span><strong>${money(subtotal)}</strong></div>
+          <div class="row between"><span>Diskon</span><strong>${money(p.discount)}</strong></div>
+          <div class="row between"><span>Biaya tambahan</span><strong>${money(p.fee)}</strong></div>
+          <div class="row between" style="border-top:1px solid #cbd5e1;padding-top:10px"><strong>Total</strong><strong>${money(total)}</strong></div>
+          <div class="row between"><span>Dibayar</span><strong>${money(p.paid)}</strong></div>
+          <div class="row between"><span>Sisa</span><strong>${money(remaining)}</strong></div>
+        </div>
+        <p style="margin-top:18px;color:#475569">Status: ${esc(p.payment)}</p>
+        ${p.notes ? `<p style="margin-top:10px;color:#475569">Catatan: ${esc(p.notes)}</p>` : ''}
+        <div style="border-top:1px solid #e2e8f0;margin-top:22px;padding-top:12px;color:#64748b;font-size:.78rem">Dokumen pratinjau Radar Business Ecosystem.</div>
       </section>`;
     })() : '';
-    return `<style>@media print{body *{visibility:hidden!important}.nota-print-area,.nota-print-area *{visibility:visible!important}.nota-print-area{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;margin:0!important;box-shadow:none!important;border:0!important}.nota-print-area table{page-break-inside:avoid}}</style>
-      <div class="page-head"><div><div class="row wrap" style="gap:8px"><span class="picon">${icon('nota')}</span><span class="badge live">Modul internal</span></div><h1 style="margin-top:10px">Radar Nota</h1><p>Buat nota, invoice, kuitansi, dan tanda terima tanpa meninggalkan Radar Business Ecosystem.</p></div></div>
-      <div class="notice info" style="margin-bottom:14px">Tahap awal: dokumen dapat dipratinjau dan dicetak. Belum disimpan ke cloud dan belum memperoleh nomor dokumen resmi. Jangan gunakan hasil pratinjau sebagai bukti transaksi tersimpan.</div>
-      <div class="grid g2" style="align-items:start;gap:16px">
-        <section class="card stack"><div><h2>Buat dokumen</h2><p class="muted" style="font-size:.86rem;margin-top:4px">Lengkapi informasi transaksi.</p></div>
-          <form data-form="nota-preview" class="stack">
-            <div class="field"><label for="rn-type">Jenis dokumen</label><select id="rn-type" class="select"><option>Nota Penjualan</option><option>Invoice</option><option>Kuitansi</option><option>Tanda Terima</option></select></div>
-            <div class="field"><label for="rn-business">Nama usaha</label><input id="rn-business" class="input" maxlength="120" placeholder="Nama usaha Anda" value="${esc(st.org ? st.org.name : '')}"></div>
-            <div class="field"><label for="rn-customer">Nama pelanggan</label><input id="rn-customer" class="input" maxlength="120" placeholder="Nama pelanggan" required></div>
-            <div class="field"><label for="rn-date">Tanggal transaksi</label><input id="rn-date" class="input" type="date" value="${dateValue}" required></div>
+    return `<div class="page-head"><div><h1>Radar Nota</h1><p>Buat nota, kuitansi, invoice, dan tanda terima di dalam Radar Business Ecosystem.</p></div><span class="badge live">Modul internal</span></div>
+      <div class="notice info" style="margin-bottom:14px">Saat ini formulir membuat pratinjau dan mendukung cetak / Simpan PDF. Penyimpanan cloud dan riwayat transaksi belum diaktifkan.</div>
+      <div class="grid g2" style="align-items:start">
+        <section class="card">
+          <h2 style="margin-bottom:14px">Buat dokumen</h2>
+          <form data-form="nota-preview" class="stack" novalidate>
+            <div class="field"><label for="rn-type">Jenis dokumen</label><select id="rn-type" class="select"><option>Nota Penjualan</option><option>Kuitansi</option><option>Invoice</option><option>Tanda Terima</option></select></div>
+            <div class="field"><label for="rn-business">Nama usaha</label><input id="rn-business" class="input" maxlength="120" placeholder="Nama usaha Anda"></div>
+            <div class="field"><label for="rn-customer">Nama pelanggan</label><input id="rn-customer" class="input" maxlength="120" placeholder="Nama pelanggan"></div>
+            <div class="field"><label for="rn-date">Tanggal</label><input id="rn-date" class="input" type="date" value="${dateValue}" required></div>
             <div class="field"><label for="rn-item">Nama barang / jasa</label><input id="rn-item" class="input" maxlength="160" placeholder="Contoh: Produk atau jasa" required></div>
             <div class="form-row cols"><div class="field"><label for="rn-qty">Jumlah</label><input id="rn-qty" class="input" type="number" min="1" step="1" value="1" required></div><div class="field"><label for="rn-price">Harga satuan (Rp)</label><input id="rn-price" class="input" type="number" min="0" step="1" value="0" required></div></div>
             <div class="form-row cols"><div class="field"><label for="rn-discount">Diskon (Rp)</label><input id="rn-discount" class="input" type="number" min="0" step="1" value="0"></div><div class="field"><label for="rn-fee">Biaya tambahan (Rp)</label><input id="rn-fee" class="input" type="number" min="0" step="1" value="0"></div></div>
@@ -266,7 +218,8 @@
     }).join('');
     return `<div class="stack" style="gap:14px">${form}<div class="card"><table class="t"><thead><tr><th>Anggota</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
-    function rolesTab() {
+
+  function rolesTab() {
     const head = E.ROLES.map(r => `<th title="${esc(r.desc)}">${esc(r.name)}</th>`).join('');
     const body = E.PERMISSIONS.map(p => `<tr><td>${esc(p.description)}<div class="faint mono" style="font-size:.72rem">${p.key}</div></td>${E.ROLES.map(r => `<td class="${r.perms.includes(p.key) ? 'y' : 'n'}" aria-label="${r.perms.includes(p.key) ? 'ya' : 'tidak'}">${r.perms.includes(p.key) ? '●' : '–'}</td>`).join('')}</tr>`).join('');
     return `<div class="stack" style="gap:12px"><div class="notice info">Matriks ini adalah role dasar. Permission yang dapat dikonfigurasi per organisasi disiapkan pada tahap berikutnya; saat ini role bersifat tetap dan dicek di server melalui RLS.</div><div class="card matrix"><table><thead><tr><th>Permission</th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
@@ -283,8 +236,7 @@
       ${manage ? `<form data-form="add-dept" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="dp">Nama departemen</label><input id="dp" class="input" placeholder="Nama departemen"></div><button class="btn primary">Tambah</button></form>` : ''}</div>`;
     return `<div class="stack" style="gap:14px">${manage ? '' : '<div class="notice">Role Anda hanya dapat melihat struktur organisasi.</div>'}<div class="grid g2">${branchCard}${deptCard}</div></div>`;
   }
-
-  function billingView() {
+    function billingView() {
     const o = st.org, ent = st.ent, plan = E.getPlan(ent.plan_key), left = E.daysLeft(o.sub), manage = can('billing.manage');
     const stLabel = { active: 'Aktif', trialing: 'Uji coba', past_due: 'Pembayaran tertunda', canceled: 'Dibatalkan', expired: 'Kedaluwarsa' }[o.sub.status] || o.sub.status;
     const cards = E.PLANS.map(p => {
@@ -346,8 +298,7 @@
     if (ov.type === 'search') inner = `<div class="row"><label class="sr" for="q">Cari</label><input id="q" class="input" placeholder="Cari halaman, produk, anggota…" autocomplete="off"><button class="btn ghost sm" data-act="close" aria-label="Tutup">✕</button></div><div id="results" class="search-results" role="listbox"></div>`;
     return `<div class="overlay" data-act="overlay-bg"><div class="sheet" role="dialog" aria-modal="true">${inner}</div></div>`;
   }
-
-  /* ---------- pencarian global ---------- */
+    /* ---------- pencarian global ---------- */
   function searchIndex() {
     const idx = NAV().map(([k, l, i]) => ({ label: l, hint: 'Halaman', icon: i, go: () => go(k) }));
     E.PRODUCTS.forEach(p => idx.push({ label: p.name, hint: 'Produk · ' + p.tagline, icon: p.key, go: () => { st.overlay = { type: 'product', key: p.key }; render(); } }));
@@ -373,7 +324,7 @@
     if (a === 'overlay-bg') { if (ev.target === el) { st.overlay = null; render(); } return; }
     if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
     const h = {
-      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
+      nav: () => go(el.dataset.page), 'auth-mode': () => { st.authMode = el.dataset.mode; st.authMessage = ''; render(); }, 'open-nota': () => go('nota'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
       'open-product': () => { st.overlay = { type: 'product', key: el.dataset.key }; render(); },
       'open-notif': () => { st.overlay = { type: 'notif' }; render(); }, 'open-search': () => { st.overlay = { type: 'search' }; render(); },
       'open-create-org': () => { st.overlay = { type: 'create-org' }; render(); },
@@ -413,7 +364,33 @@
       render();
       return;
     }
-    if (k === 'login') D.signIn(v('em'), v('pw')).then(async u => { st.user = u; await refresh(); go(location.hash.replace('#', '') || 'dashboard'); }).catch(e => { st.toast = { msg: ERR[e.message] || e.message, err: true }; render(); });
+    if (k === 'auth') {
+      const mode = st.authMode || 'login', email = v('em').trim().toLowerCase();
+      if (!email) { toast('Masukkan alamat email.', true); return; }
+      if (mode === 'register') {
+        const name = v('auth-name').trim(), password = v('pw'), confirm = v('pw2');
+        if (name.length < 2) { toast('Nama minimal 2 karakter.', true); return; }
+        if (password.length < 6) { toast('Kata sandi minimal 6 karakter.', true); return; }
+        if (password !== confirm) { toast('Konfirmasi kata sandi tidak sama.', true); return; }
+        if (typeof D.signUp !== 'function') { toast('Fitur pendaftaran belum tersedia pada adapter aktif.', true); return; }
+        st.authBusy = true; st.authMessage = ''; render();
+        D.signUp(email, password, name).then(async result => {
+          st.authBusy = false;
+          if (result && result.user && result.session) { st.user = result.user; await refresh(); go('dashboard'); }
+          else { st.authMode = 'login'; st.authMessage = 'Pendaftaran berhasil. Periksa email untuk konfirmasi, lalu masuk menggunakan akun yang baru dibuat.'; render(); }
+        }).catch(e => { st.authBusy = false; st.toast = { msg: ERR[e.message] || e.message || 'Pendaftaran gagal.', err: true }; render(); });
+        return;
+      }
+      if (mode === 'reset') {
+        if (typeof D.resetPassword !== 'function') { toast('Fitur reset password belum tersedia pada adapter aktif.', true); return; }
+        st.authBusy = true; render();
+        D.resetPassword(email).then(() => { st.authBusy = false; st.authMessage = 'Jika email terdaftar, tautan reset kata sandi akan dikirim. Periksa kotak masuk dan folder spam.'; render(); }).catch(e => { st.authBusy = false; st.toast = { msg: ERR[e.message] || e.message || 'Permintaan reset gagal.', err: true }; render(); });
+        return;
+      }
+      st.authBusy = true; render();
+      D.signIn(email, v('pw')).then(async u => { st.authBusy = false; st.user = u; await refresh(); go(location.hash.replace('#', '') || 'dashboard'); }).catch(e => { st.authBusy = false; st.toast = { msg: ERR[e.message] || e.message, err: true }; render(); });
+      return;
+    }
     if (k === 'add-member') act(() => D.addMember(st.orgId, v('am-e'), v('am-r')), 'Undangan ditambahkan');
     if (k === 'add-branch') act(() => D.addBranch(st.orgId, v('br')), 'Cabang ditambahkan');
     if (k === 'add-dept') act(() => D.addDepartment(st.orgId, v('dp')), 'Departemen ditambahkan');
