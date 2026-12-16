@@ -233,28 +233,6 @@
       },
 
       // ----------------------------------------
-      // RADAR NOTA — LEGACY CLOUD ADAPTER
-      // ----------------------------------------
-      // Radar Nota sudah memiliki implementasi SupabaseCloud sendiri di nota.js.
-      // Adapter ini hanya menyediakan factory agar app.js tidak memanggil fungsi
-      // yang belum ada. Pemetaan tabel/kolom/RPC tetap mengikuti konfigurasi Nota
-      // atau mekanisme pemeriksaan baca-saja milik SupabaseCloud; tidak ditebak di sini.
-      notaCloud(userId, orgId) {
-        requireValue(userId, 'not_authenticated');
-        requireValue(orgId, 'invalid_org_id');
-
-        const nota = root.RadarNota;
-        if (!nota || typeof nota.SupabaseCloud !== 'function') {
-          throw new Error('nota_module_unavailable');
-        }
-
-        const appConfig = root.RADAR_CONFIG || {};
-        const notaConfig = appConfig.nota || {};
-
-        return nota.SupabaseCloud(sb, userId, notaConfig, orgId);
-      },
-
-      // ----------------------------------------
       // AUTHENTICATION
       // ----------------------------------------
 
@@ -334,9 +312,14 @@
         const admin = await isMasterAdmin(u);
 
         if (admin) {
-          const rows = ok(await eco().rpc(
-            'master_admin_list_orgs'
-          ));
+          // Master Admin mendapat akses baca lintas organisasi melalui
+          // policy organizations_read_member + eco.is_org_member().
+          // Jangan memanggil RPC master_admin_list_orgs karena fungsi itu
+          // tidak dibuat oleh migration proyek.
+          const rows = ok(await eco()
+            .from('organizations')
+            .select('id, name, segment')
+            .order('name', { ascending: true }));
 
           return (rows || []).map(r => ({
             id: r.id,
@@ -347,44 +330,22 @@
           }));
         }
 
-        // Ambil keanggotaan dan organisasi dalam dua query terpisah.
-        // Relasi nested `organizations(...)` bergantung pada FK/PostgREST
-        // relationship cache; pada sebagian deployment hasil relasi bisa null
-        // walaupun baris membership ada. Itu membuat app mengira akun belum
-        // memiliki organisasi. Query dua tahap menghindari ketergantungan itu.
-        const memberships = ok(await eco()
+        const rows = ok(await eco()
           .from('org_members')
-          .select('org_id, role_key')
+          .select(
+            'role_key, organizations(id, name, segment)'
+          )
           .eq('user_id', u.id)
-          .eq('status', 'active')) || [];
+          .eq('status', 'active'));
 
-        if (!memberships.length) return [];
-
-        const orgIds = [...new Set(memberships
-          .map(row => row.org_id)
-          .filter(Boolean))];
-
-        if (!orgIds.length) return [];
-
-        const organizations = ok(await eco()
-          .from('organizations')
-          .select('id, name, segment')
-          .in('id', orgIds)) || [];
-
-        const byId = new Map(organizations.map(org => [org.id, org]));
-
-        return memberships
-          .map(member => {
-            const org = byId.get(member.org_id);
-            if (!org) return null;
-            return {
-              id: org.id,
-              name: org.name,
-              segment: org.segment,
-              role: member.role_key
-            };
-          })
-          .filter(Boolean);
+        return (rows || [])
+          .filter(r => r.organizations)
+          .map(r => ({
+            id: r.organizations.id,
+            name: r.organizations.name,
+            segment: r.organizations.segment,
+            role: r.role_key
+          }));
       },
 
       async getOrg(id) {
