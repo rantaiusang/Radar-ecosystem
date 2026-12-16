@@ -50,6 +50,9 @@ p{margin:0}
 .bottom button svg{width:22px;height:22px}
 .bottom button[aria-current=page]{color:var(--text)}
 .bottom button[aria-current=page] svg{color:var(--cyan);filter:drop-shadow(0 0 8px rgba(61,217,245,.6))}
+.app.module-mode .bottom{display:none}
+.back-home{flex:0 0 auto}
+@media(max-width:420px){.top{gap:7px}.back-home{padding:0 9px;font-size:.76rem}.orgsel{max-width:34vw;padding:7px 9px}}
 
 @media(min-width:900px){
   .app{grid-template-columns:var(--side-w) minmax(0,1fr)}
