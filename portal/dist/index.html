@@ -185,25 +185,58 @@ table.t tr:last-child td{border-bottom:0}
   h1{font-size:1.4rem}
 }
 
-
-/* ---------- Radar Nota internal (tambahan; tema portal utama tidak diubah) ---------- */
-.nota-layout{align-items:start}
-.nota-paper-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.nota-paper-grid .muted{font-size:.78rem;color:#64748b;margin-bottom:3px}
-.nota-table{width:100%;border-collapse:collapse;color:#182536;font-size:.88rem}
-.nota-table th,.nota-table td{padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:left}
-.nota-table th{font-size:.75rem;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
-.nota-totals{width:min(100%,330px);margin:14px 0 0 auto;color:#334155}
-.nota-totals>div{display:flex;justify-content:space-between;gap:16px;padding:5px 0}
-.nota-totals .grand{border-top:1px solid #cbd5e1;margin-top:6px;padding-top:10px;font-size:1.08rem;color:#142235}
-@media(max-width:600px){.nota-paper-grid{grid-template-columns:1fr 1fr}.nota-layout{grid-template-columns:minmax(0,1fr)}}
+/* ===== Radar Nota (modul internal) ===== */
+.nota-tabs{overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch;margin-bottom:14px}
+.nota-actions{gap:8px}
+textarea.input{width:100%;resize:vertical;font:inherit}
+table.t{width:100%;border-collapse:collapse;font-size:.92rem}
+table.t th{text-align:left;color:var(--muted);font-weight:600;font-size:.78rem;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.t td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t tr:last-child td{border-bottom:0}
+table.t td.actions{text-align:right;white-space:nowrap}
+.nota-item{display:grid;grid-template-columns:minmax(0,1fr) 70px 80px;grid-template-areas:"n n x" "q u p" "s s s";gap:8px;padding:10px 0;border-bottom:1px dashed var(--line);align-items:end}
+.nota-item .nota-line{text-align:right;font-weight:600}
+.nota-item .btn{align-self:start}
+@media(min-width:720px){.nota-item{grid-template-columns:minmax(0,2.2fr) 80px 90px 130px 130px 40px;grid-template-areas:"n q u p s x";align-items:start}}
+@media(max-width:640px){
+  table.t thead{display:none}
+  table.t,table.t tbody,table.t tr,table.t td{display:block;width:100%}
+  table.t tr{padding:8px 0;border-bottom:1px solid var(--line)}
+  table.t td{border:0;padding:2px 0}
+  table.t td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:.78rem}
+  table.t td.actions{text-align:left;padding-top:6px}
+}
+/* kertas dokumen: selalu terang agar sama dengan hasil cetak */
+.paper-wrap{overflow-x:auto;padding:4px}
+.doc{background:#fff;color:#161a24;border-radius:10px;padding:28px;max-width:794px;margin:0 auto;font:14px/1.5 var(--font);box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.doc h2{font-size:1.4rem;letter-spacing:.04em;margin:0}
+.doc-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:2px solid #161a24;padding-bottom:12px;margin-bottom:14px}
+.doc-title{text-align:right}.doc-no{font-family:var(--mono);font-weight:700}
+.doc-biz strong{font-size:1.1rem}
+.doc-meta{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.doc-meta span{display:block;color:#5b6377;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em}
+.doc-items,.doc-totals{width:100%;border-collapse:collapse}
+.doc-items th{background:#eef1f6;text-align:left;padding:6px 8px;font-size:.8rem}
+.doc-items td{padding:6px 8px;border-bottom:1px solid #e3e7ef}
+.doc .r{text-align:right}
+.doc-totals{width:auto;margin:10px 0 0 auto;min-width:260px}.doc-totals td{padding:3px 8px}
+.doc-totals tr:last-child td{font-weight:700;font-size:1.05rem;border-top:2px solid #161a24}
+.doc-kw>div{margin:6px 0}.doc-kw span{display:block;color:#5b6377;font-size:.78rem}
+.doc-kw em{font-style:italic;border-bottom:1px dotted #5b6377}
+.doc-notes{margin-top:12px;font-size:.9rem}
+.doc-sign{display:flex;justify-content:space-between;gap:24px;margin-top:34px;text-align:center}
+.doc-sign>div{flex:1}.doc-sign i{display:block;height:54px;border-bottom:1px solid #161a24;margin:6px 14px}
+.doc-foot{margin-top:18px;padding-top:10px;border-top:1px solid #e3e7ef;color:#5b6377;font-size:.82rem;text-align:center}
+.doc-status{text-align:right}
+/* cetak / simpan PDF */
+#nota-print{display:none}
 @media print{
+  body.printing #root{display:none!important}
+  body.printing::before,body.printing::after{display:none!important}
+  body.printing{background:#fff!important}
+  body.printing #nota-print{display:block!important}
+  body.printing .doc{box-shadow:none;border-radius:0;padding:0;max-width:none}
   @page{size:A4;margin:14mm}
-  body,body::before,body::after{background:#fff!important;color:#182536!important}
-  .side,.bottom,.top,.page-head,.notice,.nota-layout>section:first-child,.nota-layout>.row,.toast{display:none!important}
-  .app,.main,#page,.nota-layout{display:block!important;max-width:none!important;padding:0!important;margin:0!important}
-  .nota-layout>section:last-child{display:block!important}
-  .nota-print-area{display:block!important;border:0!important;box-shadow:none!important;padding:0!important;background:#fff!important;color:#182536!important}
 }
 
 .hide-d{display:inline}
@@ -216,7 +249,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__errs.push(
 window.__radarFallback = function () {
   var root = document.getElementById('root');
   if (!root || root.innerHTML.replace(/<noscript[\s\S]*?<\/noscript>/g, '').trim().length) return;
-  var missing = ["entitlements","config","adapter-mock","adapter-supabase","nota","inventory","app"].filter(function (m) { return !window.__mods[m]; });
+  var missing = ["entitlements","config","adapter-supabase","nota","inventory","pos","app"].filter(function (m) { return !window.__mods[m]; });
   root.textContent = '';
   var box = document.createElement('div'); box.setAttribute('role', 'alert');
   box.style.cssText = 'max-width:560px;margin:10vh auto;padding:20px;font:15px/1.5 system-ui,sans-serif;border:1px solid #f5a623;border-radius:12px;background:#fff8e6;color:#3b2a00';
@@ -252,7 +285,7 @@ window.addEventListener('load', function () { setTimeout(window.__radarFallback,
     { key: 'nota',       name: 'Radar Nota',       status: 'live',    tagline: 'Nota, invoice, kuitansi, dan riwayat transaksi', stage: 0 },
     { key: 'accounting', name: 'Radar Accounting', status: 'planned', tagline: 'Pembukuan, jurnal, buku besar, laporan keuangan', stage: 2 },
     { key: 'expense',    name: 'Radar Expense',    status: 'planned', tagline: 'Pengeluaran, anggaran, reimbursement, approval', stage: 2 },
-    { key: 'pos',        name: 'Radar POS',        status: 'planned', tagline: 'Kasir, struk, shift, multi-outlet', stage: 3 },
+    { key: 'pos',        name: 'Radar POS',        status: 'beta', tagline: 'Kasir, struk, shift, pembayaran, dan integrasi stok Inventory', stage: 3 },
     { key: 'inventory',  name: 'Radar Inventory',  status: 'beta', tagline: 'Produk, stok, multi-gudang, transfer stok', stage: 3 },
     { key: 'crm',        name: 'Radar CRM',        status: 'planned', tagline: 'Pelanggan, prospek, pipeline penjualan', stage: 3 },
     { key: 'hr',         name: 'Radar HR',         status: 'planned', tagline: 'Karyawan, absensi, cuti, penggajian', stage: 4 },
@@ -401,364 +434,391 @@ window.addEventListener('load', function () { setTimeout(window.__radarFallback,
 ;window.__mods["entitlements"] = true;
 </script>
 <script data-mod="config">
-// Konfigurasi portal. Hanya nilai PUBLIK di sini — jangan pernah menaruh service-role key atau secret.
-window.RADAR_CONFIG = {
-  // Radar Nota berjalan sebagai modul internal portal. Tidak ada tautan keluar ke Blogger.
-  // Supabase yang SAMA dengan Radar Nota. URL bersifat publik.
-  supabaseUrl: 'https://renfwkjadjokdsruwrgo.supabase.co',
-  // Isi dengan ANON (publik) key proyek tersebut — Supabase Dashboard > Settings > API > "anon public".
-  // JANGAN isi service_role. Selama kosong, portal tetap berjalan dengan DATA CONTOH (mode demo), tidak menyentuh Supabase.
-  supabaseAnonKey: '',
+// Konfigurasi portal RADAR Business Ecosystem.
+// Hanya boleh berisi nilai publik.
+// DILARANG memasukkan service_role key atau secret.
 
-  // Pemetaan kolom tabel subscriptions lama untuk MEMBACA status Premium (hanya baca). Kosong = status "tidak diketahui".
-  // Contoh setelah kolom dikonfirmasi: { statusColumn: 'status', activeValues: ['active'], endColumn: 'current_period_end' }
-  legacy: { statusColumn: '', activeValues: [], endColumn: '' },
-  // Pemetaan Radar Nota opsional. Kosong = modul melakukan audit baca-saja sebelum cloud diaktifkan.
-  nota: {}
-};
+window.RADAR_CONFIG = Object.freeze({
+  // Supabase bersama Radar Business Ecosystem dan Radar Nota.
+  supabaseUrl: 'https://renfwkjadjokdsruwrgo.supabase.co',
+
+  // Isi dengan anon public key dari Supabase Dashboard.
+  // Jangan gunakan service_role key.
+  // Kosong berarti portal tetap memakai mode demo.
+  supabaseAnonKey: 'sb_publishable_2sCeF_pYZTIV_RO0lFOzOQ_3J89t7NM',
+
+  // Pembacaan status Premium dari tabel subscriptions lama.
+  // Belum diaktifkan sampai pemetaan dan pengujian kolom dikonfirmasi.
+  legacy: Object.freeze({
+    statusColumn: '',
+    activeValues: Object.freeze([]),
+    endColumn: ''
+  })
+});
 
 ;window.__mods["config"] = true;
 </script>
-<script data-mod="adapter-mock">
-/*
- * Adapter data MOCK — seluruh data di sini DUMMY dan hanya hidup di localStorage browser.
- * Antarmuka (async) sama dengan adapter-supabase.js sehingga UI tidak perlu berubah saat dihubungkan.
- * PENTING: di mode ini perubahan langganan hanyalah simulasi. Di produksi status langganan
- * hanya boleh berasal dari server (verifikasi pembayaran), tidak pernah dari browser.
- */
-(function (root) {
-  'use strict';
-  const KEY = 'radar.mock.v1';
-  const E = root.RadarEnt;
-  const day = 864e5;
-  const iso = ms => new Date(Date.now() + ms).toISOString();
-  const uid = () => 'u_' + Math.random().toString(36).slice(2, 10);
-
-  function seed() {
-    const me = { id: 'u_me', name: 'Andi Pratama', email: 'andi@contoh.id' };
-    return {
-      user: me, signedIn: false,
-      people: {
-        u_me: me,
-        u_sari: { id: 'u_sari', name: 'Sari Wulandari', email: 'sari@contoh.id' },
-        u_budi: { id: 'u_budi', name: 'Budi Santoso', email: 'budi@contoh.id' },
-        u_rina: { id: 'u_rina', name: 'Rina Maharani', email: 'rina@contoh.id' },
-        u_dewi: { id: 'u_dewi', name: 'Dewi Lestari', email: 'dewi@contoh.id' },
-        u_joko: { id: 'u_joko', name: 'Joko Widodo Putra', email: 'joko@contoh.id' },
-        u_tia: { id: 'u_tia', name: 'Tia Anggraini', email: 'tia@contoh.id' },
-        u_eko: { id: 'u_eko', name: 'Eko Prasetyo', email: 'eko@contoh.id' }
-      },
-      orgs: [
-        { id: 'o_warung', name: 'Warung Sari Rasa', segment: 'umkm', my_role: 'owner',
-          sub: { plan_key: 'starter', status: 'trialing', billing_cycle: 'monthly', current_period_end: iso(9 * day), source: 'native' },
-          addons: [],
-          members: [{ user_id: 'u_me', role_key: 'owner', status: 'active' }, { user_id: 'u_sari', role_key: 'cashier', status: 'active' }],
-          branches: [], departments: [], usage: { tx: 212, storage_mb: 140 }, waitlist: [] },
-        { id: 'o_maju', name: 'CV Maju Distribusi', segment: 'business', my_role: 'finance_manager',
-          sub: { plan_key: 'professional', status: 'active', billing_cycle: 'yearly', current_period_end: iso(142 * day), source: 'native' },
-          addons: [{ kind: 'extra_users', qty: 2 }],
-          members: [
-            { user_id: 'u_budi', role_key: 'owner', status: 'active' }, { user_id: 'u_me', role_key: 'finance_manager', status: 'active' },
-            { user_id: 'u_rina', role_key: 'accountant', status: 'active' }, { user_id: 'u_dewi', role_key: 'sales', status: 'active' },
-            { user_id: 'u_joko', role_key: 'inventory_staff', status: 'active' }, { user_id: 'u_tia', role_key: 'auditor', status: 'invited' }],
-          branches: [{ id: 'b1', name: 'Kantor Pusat Surabaya' }], departments: [{ id: 'd1', name: 'Penjualan' }, { id: 'd2', name: 'Gudang' }],
-          usage: { tx: 3890, storage_mb: 2210 }, waitlist: [] },
-        { id: 'o_group', name: 'Radar Group Holdings', segment: 'corporate', my_role: 'owner',
-          sub: { plan_key: 'enterprise', status: 'active', billing_cycle: 'yearly', current_period_end: iso(301 * day), source: 'native' },
-          addons: [],
-          members: [{ user_id: 'u_me', role_key: 'owner', status: 'active' }, { user_id: 'u_eko', role_key: 'org_admin', status: 'active' },
-            { user_id: 'u_rina', role_key: 'hr_manager', status: 'active' }, { user_id: 'u_dewi', role_key: 'finance_manager', status: 'active' }],
-          branches: [{ id: 'b1', name: 'Jakarta HQ' }, { id: 'b2', name: 'Surabaya' }, { id: 'b3', name: 'Denpasar' }],
-          departments: [{ id: 'd1', name: 'Keuangan' }, { id: 'd2', name: 'HR' }, { id: 'd3', name: 'Operasional' }],
-          usage: { tx: 18420, storage_mb: 9100 }, waitlist: [] }
-      ],
-      audit: [], notesSeen: []
-    };
-  }
-
-  let db;
-  function load() {
-    try { db = JSON.parse(root.localStorage.getItem(KEY)); } catch (e) { db = null; }
-    if (!db || !db.orgs) db = seed();
-  }
-  function save() { try { root.localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* storage bisa tidak tersedia */ } }
-  load();
-
-  const clone = x => JSON.parse(JSON.stringify(x));
-  const org = id => { const o = db.orgs.find(x => x.id === id); if (!o) throw new Error('org_not_found'); return o; };
-  const effRole = o => o.role_override || o.my_role;
-  function need(o, perm) { if (!E.can(effRole(o), perm)) throw new Error('forbidden'); }
-  function log(o, action, meta) {
-    db.audit.unshift({ org_id: o.id, actor: db.user.name, action, meta: meta || {}, at: new Date().toISOString() });
-    db.audit = db.audit.slice(0, 200);
-  }
-  function view(o) {
-    const c = clone(o);
-    c.role = effRole(o);
-    c.members = c.members.map(m => Object.assign({}, m, db.people[m.user_id] || { name: m.user_id, email: '' }));
-    c.audit = db.audit.filter(a => a.org_id === o.id).slice(0, 30);
-    return c;
-  }
-
-  root.RadarData = {
-    mode: 'mock',
-    async getSession() { return db.signedIn ? clone(db.user) : null; },
-    async signIn(email) {
-      if (!/^\S+@\S+\.\S+$/.test(email || '')) throw new Error('invalid_email');
-      db.signedIn = true; save(); return clone(db.user);
-    },
-    async signOut() { db.signedIn = false; save(); },
-    async listOrgs() { return db.orgs.map(o => ({ id: o.id, name: o.name, segment: o.segment, role: effRole(o) })); },
-    async getOrg(id) { return view(org(id)); },
-    async createOrg(name, segment) {
-      name = (name || '').trim();
-      if (name.length < 2 || name.length > 120) throw new Error('invalid_name');
-      if (!E.SEGMENTS[segment]) throw new Error('invalid_segment');
-      if (db.orgs.length >= 10) throw new Error('organization_quota_reached');
-      const o = { id: 'o_' + uid(), name, segment, my_role: 'owner',
-        sub: { plan_key: 'free', status: 'active', billing_cycle: 'monthly', current_period_end: null, source: 'native' },
-        addons: [], members: [{ user_id: 'u_me', role_key: 'owner', status: 'active' }], branches: [], departments: [],
-        usage: { tx: 0, storage_mb: 0 }, waitlist: [] };
-      db.orgs.push(o); log(o, 'org.create', { segment }); save(); return o.id;
-    },
-    async addMember(orgId, email, roleKey) {
-      const o = org(orgId); need(o, 'members.manage');
-      if (!/^\S+@\S+\.\S+$/.test(email || '')) throw new Error('invalid_email');
-      if (!E.getRole(roleKey)) throw new Error('invalid_role');
-      if (roleKey === 'owner' && effRole(o) !== 'owner') throw new Error('only_owner_can_grant_owner');
-      const ent = E.resolve(o.sub, o.addons);
-      if (!E.underLimit(ent.limits.users, o.members.length)) throw new Error('user_limit_reached');
-      let p = Object.values(db.people).find(x => x.email.toLowerCase() === email.toLowerCase());
-      if (!p) { p = { id: uid(), name: email.split('@')[0], email }; db.people[p.id] = p; }
-      if (o.members.some(m => m.user_id === p.id)) throw new Error('already_member');
-      o.members.push({ user_id: p.id, role_key: roleKey, status: 'invited' });
-      log(o, 'member.add', { email, role: roleKey }); save();
-    },
-    async setMemberRole(orgId, userId, roleKey) {
-      const o = org(orgId); need(o, 'roles.manage');
-      const m = o.members.find(x => x.user_id === userId); if (!m) throw new Error('member_not_found');
-      if (!E.getRole(roleKey)) throw new Error('invalid_role');
-      const isOwner = effRole(o) === 'owner';
-      if ((roleKey === 'owner' || m.role_key === 'owner') && !isOwner) throw new Error('only_owner_can_change_owner');
-      if (m.role_key === 'owner' && roleKey !== 'owner' && o.members.filter(x => x.role_key === 'owner' && x.status === 'active').length < 2) throw new Error('last_owner');
-      const from = m.role_key; m.role_key = roleKey;
-      if (userId === 'u_me' && o.my_role === from) o.my_role = roleKey;
-      log(o, 'member.role', { user: userId, from, to: roleKey }); save();
-    },
-    async removeMember(orgId, userId) {
-      const o = org(orgId); need(o, 'members.manage');
-      const m = o.members.find(x => x.user_id === userId); if (!m) throw new Error('member_not_found');
-      if (m.role_key === 'owner' && effRole(o) !== 'owner') throw new Error('only_owner_can_change_owner');
-      if (m.role_key === 'owner' && o.members.filter(x => x.role_key === 'owner' && x.status === 'active').length < 2) throw new Error('last_owner');
-      o.members = o.members.filter(x => x.user_id !== userId); log(o, 'member.remove', { user: userId }); save();
-    },
-    async addBranch(orgId, name) {
-      const o = org(orgId); need(o, 'org.manage'); name = (name || '').trim();
-      if (!name) throw new Error('invalid_name');
-      const ent = E.resolve(o.sub, o.addons);
-      if (!E.underLimit(ent.limits.branches, o.branches.length)) throw new Error('branch_limit_reached');
-      o.branches.push({ id: uid(), name }); log(o, 'branch.add', { name }); save();
-    },
-    async addDepartment(orgId, name) {
-      const o = org(orgId); need(o, 'org.manage'); name = (name || '').trim();
-      if (!name) throw new Error('invalid_name');
-      o.departments.push({ id: uid(), name }); log(o, 'department.add', { name }); save();
-    },
-    async removeStructure(orgId, kind, id) {
-      const o = org(orgId); need(o, 'org.manage');
-      const k = kind === 'branch' ? 'branches' : 'departments';
-      o[k] = o[k].filter(x => x.id !== id); log(o, kind + '.remove', { id }); save();
-    },
-    async toggleWaitlist(orgId, productKey) {
-      const o = org(orgId); const i = o.waitlist.indexOf(productKey);
-      if (i >= 0) o.waitlist.splice(i, 1); else o.waitlist.push(productKey); save();
-      return o.waitlist.includes(productKey);
-    },
-    // SIMULASI saja — di produksi diganti alur pembayaran + webhook server.
-    async simulatePlanChange(orgId, planKey) {
-      const o = org(orgId); need(o, 'billing.manage');
-      if (!E.getPlan(planKey)) throw new Error('invalid_plan');
-      o.sub = { plan_key: planKey, status: 'active', billing_cycle: o.sub.billing_cycle || 'monthly',
-        current_period_end: planKey === 'free' ? null : iso(30 * day), source: 'native' };
-      log(o, 'subscription.simulated', { plan: planKey }); save();
-    },
-    // Hanya untuk menguji tampilan hak akses di prototipe.
-    async devSetRole(orgId, roleKey) { const o = org(orgId); o.role_override = roleKey === o.my_role ? undefined : roleKey; save(); },
-    async devReset() { root.localStorage.removeItem(KEY); load(); }
-  };
-})(typeof self !== 'undefined' ? self : this);
-
-;window.__mods["adapter-mock"] = true;
-</script>
 <script data-mod="adapter-supabase">
 /*
- * Adapter Supabase untuk portal — memakai proyek Supabase YANG SAMA dengan Radar Nota (Supabase Auth yang sama).
- *
- * STATUS PENGUJIAN: logika diuji dengan klien Supabase palsu (tests/adapter-supabase.test.js).
- * BELUM diuji terhadap proyek Supabase sungguhan dan belum diuji lintas-domain.
- *
- * Dua mode otomatis:
- *  - "eco" : schema eco tersedia (migration sudah dijalankan) -> organisasi, anggota, langganan terpusat.
- *  - "legacy" : schema eco BELUM ada -> hanya login + satu "ruang kerja pribadi" virtual + status Premium
- *               yang dibaca (hanya-baca) dari tabel subscriptions lama. Tidak menulis apa pun.
- *
- * Aturan keamanan: hanya URL dan anon key (publik) di browser. Service-role key TIDAK PERNAH di sini.
- * Semua izin ditegakkan database (RLS). Status Premium tidak pernah ditulis dari browser.
+ * RADAR Business Ecosystem — Supabase adapter with server-verified Master Admin.
+ * Browser uses only the public publishable/anon key. Never put service_role here.
+ * Master Admin status is read from public.admin_roles; actual access is enforced by SQL/RLS.
  */
 (function (root) {
   'use strict';
-  const KNOWN = /(forbidden|user_limit_reached|branch_limit_reached|last_owner|only_owner_[a-z_]+|invalid_[a-z]+|member_not_found|organization_quota_reached|user_not_found|already_member|not_authenticated|product_not_in_plan)/;
+
+  const KNOWN = /(forbidden|user_limit_reached|branch_limit_reached|last_owner|only_owner_[a-z_]+|invalid_[a-z]+|member_not_found|organization_quota_reached|user_not_found|already_member|not_authenticated|org_not_found)/;
+
   const norm = err => {
     const m = (err && err.message) || '';
-    const k = m.match(KNOWN); if (k) return new Error(k[1]);
+    const k = m.match(KNOWN);
+    if (k) return new Error(k[1]);
     if (/invalid login credentials/i.test(m)) return new Error('invalid_credentials');
     if (/not confirmed/i.test(m)) return new Error('email_not_confirmed');
     return new Error(m || 'unknown_error');
   };
-  const ok = r => { if (r && r.error) throw norm(r.error); return r ? r.data : null; };
+
+  const ok = r => {
+    if (r && r.error) throw norm(r.error);
+    return r ? r.data : null;
+  };
 
   function RadarSupabaseAdapter(sb, cfg) {
     cfg = cfg || {};
     const L = cfg.legacy || {};
-    const C = cfg;
     const eco = () => sb.schema('eco');
     let ecoAvail;
+
     async function ecoAvailable() {
       if (ecoAvail !== undefined) return ecoAvail;
-      try { const r = await eco().from('plans').select('key').limit(1); ecoAvail = !r.error; } catch (e) { ecoAvail = false; }
+      try {
+        const r = await eco().from('plans').select('key').limit(1);
+        ecoAvail = !r.error;
+      } catch (e) {
+        ecoAvail = false;
+      }
       return ecoAvail;
     }
-    async function me() { const r = await sb.auth.getUser(); return r && r.data && r.data.user; }
-    const toUser = u => u ? { id: u.id, email: u.email, name: (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || (u.email || '').split('@')[0] } : null;
 
-    /** true / false / null (null = tidak diketahui: pemetaan kolom belum dikonfigurasi atau tabel tak terbaca). Hanya-baca. */
-    async function legacyPremium() {
-      try {
-        const r = await sb.from('subscriptions').select('*'); // RLS: hanya baris milik sendiri
-        if (r.error) return null;
-        const rows = r.data || [];
-        if (!rows.length) return false;
-        // Hanya mengenali nama kolom konvensional yang benar-benar hadir pada baris.
-        const statusColumn = L.statusColumn || ['status','subscription_status','state'].find(k => Object.prototype.hasOwnProperty.call(rows[0],k));
-        if (!statusColumn) return null;
-        const activeValues = Array.isArray(L.activeValues) && L.activeValues.length ? L.activeValues : ['active'];
-        const endColumn = L.endColumn || ['current_period_end','expires_at','end_date'].find(k => Object.prototype.hasOwnProperty.call(rows[0],k));
-        const now = Date.now();
-        return rows.some(x => activeValues.includes(x[statusColumn]) &&
-          (!endColumn || !x[endColumn] || new Date(x[endColumn]).getTime() > now));
-      } catch (e) { return null; }
+    async function me() {
+      const r = await sb.auth.getUser();
+      return r && r.data && r.data.user ? r.data.user : null;
     }
 
-    const writeBlocked = async () => { if (!(await ecoAvailable())) throw new Error('legacy_mode'); };
+    const toUser = u => u ? {
+      id: u.id,
+      email: u.email,
+      name: (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name))
+        || (u.email || '').split('@')[0]
+    } : null;
+
+    // This read is only a UI hint. SQL functions/RLS remain the authority.
+    async function isMasterAdmin(u) {
+      if (!u || !u.id) return false;
+      try {
+        const r = await sb.from('admin_roles')
+          .select('role')
+          .eq('user_id', u.id)
+          .eq('role', 'master_admin')
+          .maybeSingle();
+        if (r && r.error) return false;
+        return !!(r && r.data && r.data.role === 'master_admin');
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function enrichedUser(u) {
+      const v = toUser(u);
+      if (!v) return null;
+      v.isMasterAdmin = await isMasterAdmin(u);
+      return v;
+    }
+
+    /** true / false / null; read-only status from the legacy Radar Nota subscriptions table. */
+    async function legacyPremium() {
+      if (!L.statusColumn || !Array.isArray(L.activeValues) || !L.activeValues.length) return null;
+      try {
+        const r = await sb.from('subscriptions').select('*');
+        if (r.error) return null;
+        const now = Date.now();
+        return (r.data || []).some(x =>
+          L.activeValues.includes(x[L.statusColumn]) &&
+          (!L.endColumn || !x[L.endColumn] || new Date(x[L.endColumn]).getTime() > now)
+        );
+      } catch (e) {
+        return null;
+      }
+    }
+
+    const writeBlocked = async () => {
+      if (!(await ecoAvailable())) throw new Error('legacy_mode');
+    };
 
     return {
       mode: 'supabase',
-      notaCloud(userId, orgId) { if (!root.RadarNota) throw new Error('Modul Radar Nota belum termuat'); return root.RadarNota.SupabaseCloud(sb, userId, C.nota || {}, orgId); },
-      async ecoMode() { return (await ecoAvailable()) ? 'eco' : 'legacy'; },
-      async getSession() { return toUser(await me()); },
+
+      async ecoMode() {
+        return (await ecoAvailable()) ? 'eco' : 'legacy';
+      },
+
+      async getSession() {
+        return enrichedUser(await me());
+      },
+
       async signIn(email, password) {
         const d = ok(await sb.auth.signInWithPassword({ email, password }));
-        return toUser(d && d.user);
+        return enrichedUser(d && d.user);
       },
+
       async signUp(email, password, fullName) {
-        const d = ok(await sb.auth.signUp({ email, password, options: {
-          data: { full_name: fullName },
-          emailRedirectTo: root.location.origin + root.location.pathname
-        } }));
-        return { user: toUser(d && d.user), session: d && d.session ? d.session : null };
+        const d = ok(await sb.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { full_name: fullName },
+            emailRedirectTo: root.location.origin + root.location.pathname
+          }
+        }));
+        return {
+          user: await enrichedUser(d && d.user),
+          session: d && d.session ? d.session : null
+        };
       },
+
       async resetPassword(email) {
         ok(await sb.auth.resetPasswordForEmail(email, {
           redirectTo: root.location.origin + root.location.pathname
         }));
         return true;
       },
-      async signOut() { ok(await sb.auth.signOut()); },
+
+      async signOut() {
+        ok(await sb.auth.signOut());
+      },
+
+      async isMasterAdmin() {
+        return isMasterAdmin(await me());
+      },
+
       async listOrgs() {
         const u = await me();
-        if (!(await ecoAvailable())) return [{ id: 'personal', name: 'Ruang kerja pribadi', segment: 'umkm', role: 'owner' }];
-        const rows = ok(await eco().from('org_members').select('role_key, organizations(id, name, segment)').eq('user_id', u.id).eq('status', 'active'));
-        return rows.map(r => ({ id: r.organizations.id, name: r.organizations.name, segment: r.organizations.segment, role: r.role_key }));
-      },
-      async getOrg(id) {
-        const u = await me(), prem = await legacyPremium();
+        if (!u) return [];
         if (!(await ecoAvailable())) {
-          return { id, name: 'Ruang kerja pribadi', segment: 'umkm', role: 'owner', legacy_only: true, legacy_premium: prem,
-            members: [Object.assign({ user_id: u.id, role_key: 'owner', status: 'active' }, toUser(u))],
-            branches: [], departments: [], addons: [], usage: { tx: 0, storage_mb: 0 }, waitlist: [], audit: [],
-            sub: { plan_key: 'free', status: 'active', billing_cycle: 'monthly', current_period_end: null, source: 'legacy_nota_premium' } };
+          return [{ id: 'personal', name: 'Ruang kerja pribadi', segment: 'umkm', role: 'owner' }];
         }
+
+        const admin = await isMasterAdmin(u);
+        if (admin) {
+          const rows = ok(await eco().rpc('master_admin_list_orgs'));
+          return (rows || []).map(r => ({
+            id: r.id,
+            name: r.name,
+            segment: r.segment,
+            role: 'owner',
+            is_master_admin: true
+          }));
+        }
+
+        const rows = ok(await eco().from('org_members')
+          .select('role_key, organizations(id, name, segment)')
+          .eq('user_id', u.id)
+          .eq('status', 'active'));
+
+        return (rows || []).filter(r => r.organizations).map(r => ({
+          id: r.organizations.id,
+          name: r.organizations.name,
+          segment: r.organizations.segment,
+          role: r.role_key
+        }));
+      },
+
+      async getOrg(id) {
+        const u = await me();
+        if (!u) throw new Error('not_authenticated');
+
+        const [prem, admin, hasEco] = await Promise.all([
+          legacyPremium(),
+          isMasterAdmin(u),
+          ecoAvailable()
+        ]);
+
+        if (!hasEco) {
+          return {
+            id,
+            name: 'Ruang kerja pribadi',
+            segment: 'umkm',
+            role: 'owner',
+            legacy_only: true,
+            is_master_admin: admin,
+            legacy_premium: prem,
+            members: [{
+              user_id: u.id,
+              role_key: 'owner',
+              status: 'active',
+              name: toUser(u).name,
+              email: u.email
+            }],
+            branches: [],
+            departments: [],
+            addons: [],
+            usage: { tx: 0, storage_mb: 0 },
+            waitlist: [],
+            audit: [],
+            sub: {
+              plan_key: 'free',
+              status: 'active',
+              billing_cycle: 'monthly',
+              current_period_end: null,
+              source: 'legacy_nota_premium'
+            }
+          };
+        }
+
         const [o, m, b, d, s, a] = await Promise.all([
           eco().from('organizations').select('id, name, segment').eq('id', id).single(),
           eco().from('org_members').select('user_id, role_key, status').eq('org_id', id),
-          eco().from('branches').select('id, name').eq('org_id', id), eco().from('departments').select('id, name').eq('org_id', id),
-          eco().from('org_subscriptions').select('plan_key, status, billing_cycle, current_period_end, source').eq('org_id', id).maybeSingle(),
-          eco().from('org_addons').select('kind, product_key, qty, ends_at').eq('org_id', id)]);
-        const members = ok(m).map(x => Object.assign({ name: x.user_id === u.id ? toUser(u).name : x.user_id.slice(0, 8), email: x.user_id === u.id ? u.email : '' }, x));
-        const mine = members.find(x => x.user_id === u.id);
-        // Nama/email anggota lain belum terbaca: policy profiles hanya mengizinkan profil sendiri (perlu keputusan, lihat docs).
-        return Object.assign(ok(o), { role: mine ? mine.role_key : 'employee', members, branches: ok(b), departments: ok(d),
-          sub: ok(s), addons: ok(a), usage: { tx: 0, storage_mb: 0 }, waitlist: [], audit: [], legacy_premium: prem });
-      },
-      async createOrg(name, segment) { await writeBlocked(); return ok(await eco().rpc('create_organization', { p_name: name, p_segment: segment })); },
-      async addMember(orgId, userId, role) { await writeBlocked(); ok(await eco().rpc('add_member', { p_org: orgId, p_user: userId, p_role: role })); },
-      async setMemberRole(orgId, userId, role) { await writeBlocked(); ok(await eco().rpc('set_member_role', { p_org: orgId, p_user: userId, p_role: role })); },
-      async removeMember(orgId, userId) { await writeBlocked(); ok(await eco().rpc('remove_member', { p_org: orgId, p_user: userId })); },
-      async addBranch(orgId, name) { await writeBlocked(); ok(await eco().from('branches').insert({ org_id: orgId, name })); },
-      async addDepartment(orgId, name) { await writeBlocked(); ok(await eco().from('departments').insert({ org_id: orgId, name })); },
-      async removeStructure(orgId, kind, id) { await writeBlocked(); ok(await eco().from(kind === 'branch' ? 'branches' : 'departments').delete().eq('id', id).eq('org_id', orgId)); },
-      async inventoryLoad(orgId) {
-        await writeBlocked();
-        const [c,w,p,m] = await Promise.all([
-          eco().from('inventory_categories').select('id, name').eq('org_id',orgId).order('name'),
-          eco().from('inventory_warehouses').select('id, name, code, active').eq('org_id',orgId).eq('active',true).order('name'),
-          eco().from('inventory_products').select('id, category_id, sku, barcode, name, unit, min_stock, unit_cost, active').eq('org_id',orgId).order('name'),
-          eco().from('inventory_movements').select('id, product_id, warehouse_id, movement_type, quantity_delta, unit_cost, reference, notes, created_at').eq('org_id',orgId).order('created_at',{ascending:false}).limit(1000)
+          eco().from('branches').select('id, name').eq('org_id', id),
+          eco().from('departments').select('id, name').eq('org_id', id),
+          eco().from('org_subscriptions')
+            .select('plan_key, status, billing_cycle, current_period_end, source')
+            .eq('org_id', id).maybeSingle(),
+          eco().from('org_addons')
+            .select('kind, product_key, qty, ends_at')
+            .eq('org_id', id)
         ]);
-        return { categories:ok(c)||[], warehouses:ok(w)||[],
-          products:(ok(p)||[]).map(x=>Object.assign({},x,{cost:Number(x.unit_cost||0)})),
-          movements:(ok(m)||[]).map(x=>Object.assign({},x,{type:x.movement_type,quantity_delta:Number(x.quantity_delta)})) };
+
+        const orgData = ok(o);
+        const members = (ok(m) || []).map(x => Object.assign({
+          name: x.user_id === u.id ? toUser(u).name : String(x.user_id).slice(0, 8),
+          email: x.user_id === u.id ? u.email : ''
+        }, x));
+        const mine = members.find(x => x.user_id === u.id);
+
+        return Object.assign(orgData, {
+          role: mine ? mine.role_key : (admin ? 'owner' : 'employee'),
+          is_master_admin: admin,
+          members,
+          branches: ok(b) || [],
+          departments: ok(d) || [],
+          sub: ok(s) || {
+            plan_key: 'free',
+            status: 'active',
+            billing_cycle: 'monthly',
+            current_period_end: null,
+            source: 'missing_subscription'
+          },
+          addons: ok(a) || [],
+          usage: { tx: 0, storage_mb: 0 },
+          waitlist: [],
+          audit: [],
+          legacy_premium: prem
+        });
       },
-      async inventorySaveProduct(orgId, product) {
+
+      async createOrg(name, segment) {
         await writeBlocked();
-        let categoryId=null;
-        if(product.category_name){
-          let c=ok(await eco().from('inventory_categories').select('id').eq('org_id',orgId).ilike('name',product.category_name).maybeSingle());
-          if(!c)c=ok(await eco().from('inventory_categories').insert({org_id:orgId,name:product.category_name}).select('id').single());
-          categoryId=c.id;
+        return ok(await eco().rpc('create_organization', {
+          p_name: name,
+          p_segment: segment
+        }));
+      },
+
+      async addMember(orgId, emailOrUserId, role) {
+        await writeBlocked();
+        const u = await me();
+        if (await isMasterAdmin(u)) {
+          ok(await eco().rpc('master_admin_add_member', {
+            p_org: orgId,
+            p_email: emailOrUserId,
+            p_role: role
+          }));
+          return;
         }
-        const row={org_id:orgId,category_id:categoryId,sku:product.sku,barcode:product.barcode||null,name:product.name,unit:product.unit,min_stock:product.min_stock,unit_cost:product.cost||0,active:true};
-        ok(await eco().from('inventory_products').insert(row));
+        ok(await eco().rpc('add_member', {
+          p_org: orgId,
+          p_user: emailOrUserId,
+          p_role: role
+        }));
       },
-      async inventoryAddWarehouse(orgId, warehouse) {
+
+      async setMemberRole(orgId, userId, role) {
         await writeBlocked();
-        ok(await eco().from('inventory_warehouses').insert({org_id:orgId,name:warehouse.name,code:warehouse.code||('WH-'+Date.now().toString().slice(-6))}));
+        ok(await eco().rpc('set_member_role', {
+          p_org: orgId,
+          p_user: userId,
+          p_role: role
+        }));
       },
-      async inventoryRecordMovement(orgId, movement) {
+
+      async removeMember(orgId, userId) {
         await writeBlocked();
-        ok(await eco().rpc('inventory_record_movement',{p_org:orgId,p_product:movement.product_id,p_warehouse:movement.warehouse_id,p_type:movement.type,p_quantity:movement.quantity,p_unit_cost:movement.unit_cost||0,p_reference:null,p_notes:movement.notes||null}));
+        ok(await eco().rpc('remove_member', {
+          p_org: orgId,
+          p_user: userId
+        }));
       },
-      async inventoryTransferStock(orgId, movement) {
+
+      async addBranch(orgId, name) {
         await writeBlocked();
-        ok(await eco().rpc('inventory_transfer_stock',{p_org:orgId,p_product:movement.product_id,p_from_warehouse:movement.warehouse_id,p_to_warehouse:movement.to_warehouse_id,p_quantity:movement.quantity,p_notes:movement.notes||null}));
+        ok(await eco().from('branches').insert({ org_id: orgId, name }));
       },
-      async toggleWaitlist() { throw new Error('belum_diimplementasikan'); },
-      async simulatePlanChange() { throw new Error('dinonaktifkan_di_produksi'); }
+
+      async addDepartment(orgId, name) {
+        await writeBlocked();
+        ok(await eco().from('departments').insert({ org_id: orgId, name }));
+      },
+
+      async removeStructure(orgId, kind, id) {
+        await writeBlocked();
+        const table = kind === 'branch' ? 'branches' : 'departments';
+        ok(await eco().from(table).delete().eq('id', id).eq('org_id', orgId));
+      },
+
+      async toggleWaitlist() {
+        throw new Error('belum_diimplementasikan');
+      },
+
+      async simulatePlanChange() {
+        throw new Error('dinonaktifkan_di_produksi');
+      }
     };
   }
 
-  /** Memilih adapter. Tanpa konfigurasi Supabase (url + anon key) -> tetap mock, sehingga deploy Vercel yang ada tidak berubah. */
   async function boot() {
     const C = root.RADAR_CONFIG || {};
     root.__bootError = null;
     if (!C.supabaseUrl || !C.supabaseAnonKey) return root.RadarData;
+
     try {
       if (!root.supabase || !root.supabase.createClient) {
-        await new Promise((res, rej) => { const s = document.createElement('script'); s.src = C.supabaseJsUrl || 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js'; s.onload = res; s.onerror = () => rej(new Error('Gagal memuat supabase-js')); document.head.appendChild(s); });
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = C.supabaseJsUrl
+            || 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+          s.onload = resolve;
+          s.onerror = () => reject(new Error('Gagal memuat supabase-js'));
+          document.head.appendChild(s);
+        });
       }
-      const sb = root.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+
+      const sb = root.supabase.createClient(
+        C.supabaseUrl,
+        C.supabaseAnonKey,
+        {
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: false
+          }
+        }
+      );
+
+      root.RadarSupabaseClient = sb;
       root.RadarData = RadarSupabaseAdapter(sb, C);
-    } catch (e) { root.__bootError = e.message; }
+    } catch (e) {
+      root.__bootError = e && e.message ? e.message : 'Gagal memulai Supabase';
+    }
     return root.RadarData;
   }
 
@@ -1552,10 +1612,167 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
 
 ;window.__mods["inventory"] = true;
 </script>
+<script data-mod="pos">
+/**
+ * Radar POS - browser module for the single-file RADAR portal.
+ * Requires an initialized Supabase JS client and an authenticated user.
+ */
+
+const esc = (value = '') => String(value).replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
+const money = (value) => new Intl.NumberFormat('id-ID', {
+  style: 'currency', currency: 'IDR', maximumFractionDigits: 0
+}).format(Number(value || 0));
+const makeReceipt = () => `POS-${new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
+  if (!root || !supabase || !orgId) throw new Error('root, supabase, dan orgId wajib diisi.');
+
+  const state = { user: null, products: [], registers: [], register: null, shift: null,
+    cart: new Map(), search: '', discount: 0, tax: 0, busy: false };
+
+  const styles = `
+    .radar-pos{font:14px/1.45 system-ui,sans-serif;color:#172033;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}
+    .radar-pos *{box-sizing:border-box}.rp-panel{background:#fff;border:1px solid #e5e9f0;border-radius:14px;padding:16px;min-width:0}
+    .rp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.rp-title{font-size:20px;font-weight:750;margin:0}
+    .rp-muted{color:#687386}.rp-input,.rp-select{width:100%;padding:11px 12px;border:1px solid #d8deea;border-radius:9px;background:#fff;font:inherit}
+    .rp-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;margin-top:12px}
+    .rp-product{border:1px solid #e5e9f0;border-radius:11px;padding:12px;text-align:left;background:#fff;cursor:pointer;min-height:92px}
+    .rp-product:hover{border-color:#6477d8;background:#f8f9ff}.rp-product strong{display:block;margin-bottom:5px}.rp-btn{border:0;border-radius:9px;padding:11px 14px;background:#263a8b;color:#fff;font:inherit;font-weight:650;cursor:pointer}
+    .rp-btn:disabled{opacity:.5;cursor:not-allowed}.rp-btn.secondary{background:#eef1f7;color:#263047}.rp-row{display:flex;gap:8px;align-items:center}.rp-row>*{min-width:0}.rp-cartline{display:grid;grid-template-columns:1fr auto;gap:8px;padding:11px 0;border-bottom:1px solid #edf0f5}
+    .rp-qty{display:flex;align-items:center;gap:7px;margin-top:7px}.rp-qty button{border:1px solid #d8deea;background:#fff;border-radius:7px;width:27px;height:27px;cursor:pointer}
+    .rp-total{display:flex;justify-content:space-between;padding:5px 0}.rp-grand{font-size:18px;font-weight:800;border-top:1px solid #e5e9f0;margin-top:8px;padding-top:12px}
+    .rp-error{color:#b42318;background:#fff1f0;border-radius:9px;padding:10px;margin:10px 0}.rp-ok{color:#067647;background:#ecfdf3;border-radius:9px;padding:10px;margin:10px 0}
+    @media(max-width:760px){.radar-pos{grid-template-columns:1fr}.rp-panel{padding:13px}}
+  `;
+
+  const totals = () => {
+    const subtotal = [...state.cart.values()].reduce((sum, x) => sum + x.quantity * x.unit_price, 0);
+    const discount = Math.min(Math.max(0, Number(state.discount) || 0), subtotal);
+    const tax = Math.max(0, Number(state.tax) || 0);
+    return { subtotal, discount, tax, total: Math.max(0, subtotal - discount + tax) };
+  };
+
+  function render(message = '', kind = '') {
+    const { subtotal, discount, tax, total } = totals();
+    root.innerHTML = `<style>${styles}</style><div class="radar-pos">
+      <section class="rp-panel"><div class="rp-head"><div><p class="rp-muted" style="margin:0">RADAR BUSINESS ECOSYSTEM</p><h2 class="rp-title">Radar POS</h2></div><span class="rp-muted">${state.shift ? 'Shift aktif' : 'Shift belum aktif'}</span></div>
+      <div class="rp-row"><input class="rp-input" id="rp-search" placeholder="Cari nama produk atau SKU..." value="${esc(state.search)}"><select class="rp-select" id="rp-register" style="max-width:190px"><option value="">Pilih register</option>${state.registers.map(r => `<option value="${r.id}" ${state.register?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
+      ${!state.shift ? `<p class="rp-muted">Pilih register, lalu buka shift kasir.</p><button class="rp-btn" id="rp-open-shift" ${!state.register ? 'disabled' : ''}>Buka shift</button>` : ''}
+      <div class="rp-products">${state.products.filter(p => `${p.name} ${p.sku || ''}`.toLowerCase().includes(state.search.toLowerCase())).map(p => `<button class="rp-product" data-product="${p.id}" ${!state.shift ? 'disabled' : ''}><strong>${esc(p.name)}</strong><span class="rp-muted">${esc(p.sku || 'Tanpa SKU')}</span><br><b>${money(p.selling_price)}</b></button>`).join('') || '<p class="rp-muted">Produk tidak ditemukan.</p>'}</div></section>
+      <aside class="rp-panel"><h3 style="margin:0 0 12px">Keranjang</h3><div>${[...state.cart.values()].map(x => `<div class="rp-cartline"><div><strong>${esc(x.name)}</strong><div class="rp-muted">${money(x.unit_price)} / unit</div><div class="rp-qty"><button data-minus="${x.id}">−</button><span>${x.quantity}</span><button data-plus="${x.id}">+</button></div></div><strong>${money(x.quantity * x.unit_price)}</strong></div>`).join('') || '<p class="rp-muted">Belum ada produk.</p>'}</div>
+      <label class="rp-muted" for="rp-discount">Diskon transaksi (Rp)</label><input class="rp-input" id="rp-discount" type="number" min="0" value="${discount}" style="margin:5px 0 9px">
+      <label class="rp-muted" for="rp-tax">Pajak (Rp)</label><input class="rp-input" id="rp-tax" type="number" min="0" value="${tax}" style="margin:5px 0 12px">
+      <div class="rp-total"><span>Subtotal</span><b>${money(subtotal)}</b></div><div class="rp-total"><span>Diskon</span><b>− ${money(discount)}</b></div><div class="rp-total"><span>Pajak</span><b>${money(tax)}</b></div><div class="rp-total rp-grand"><span>Total</span><span>${money(total)}</span></div>
+      <label class="rp-muted" for="rp-method">Metode pembayaran</label><select class="rp-select" id="rp-method" style="margin:5px 0 10px"><option value="cash">Tunai</option><option value="transfer">Transfer</option><option value="qris">QRIS</option></select>
+      <button class="rp-btn" id="rp-checkout" style="width:100%" ${!state.shift || !state.cart.size || state.busy || total <= 0 ? 'disabled' : ''}>${state.busy ? 'Memproses...' : 'Bayar & selesaikan'}</button>
+      <button class="rp-btn secondary" id="rp-clear" style="width:100%;margin-top:8px" ${state.busy ? 'disabled' : ''}>Kosongkan keranjang</button>
+      ${message ? `<div class="${kind === 'error' ? 'rp-error' : 'rp-ok'}">${esc(message)}</div>` : ''}</aside></div>`;
+
+    root.querySelector('#rp-search').addEventListener('input', e => { state.search = e.target.value; const pos = e.target.selectionStart; render(); const el = root.querySelector('#rp-search'); el.focus(); el.setSelectionRange(pos, pos); });
+    root.querySelector('#rp-register').addEventListener('change', e => { state.register = state.registers.find(r => r.id === e.target.value) || null; state.shift = null; render(); });
+    root.querySelectorAll('[data-product]').forEach(b => b.addEventListener('click', () => addProduct(b.dataset.product)));
+    root.querySelectorAll('[data-plus]').forEach(b => b.addEventListener('click', () => changeQty(b.dataset.plus, 1)));
+    root.querySelectorAll('[data-minus]').forEach(b => b.addEventListener('click', () => changeQty(b.dataset.minus, -1)));
+    root.querySelector('#rp-discount').addEventListener('change', e => { state.discount = Number(e.target.value || 0); render(); });
+    root.querySelector('#rp-tax').addEventListener('change', e => { state.tax = Number(e.target.value || 0); render(); });
+    root.querySelector('#rp-clear').addEventListener('click', () => { state.cart.clear(); state.discount = 0; state.tax = 0; render(); });
+    root.querySelector('#rp-open-shift')?.addEventListener('click', openShift);
+    root.querySelector('#rp-checkout').addEventListener('click', () => checkout(root.querySelector('#rp-method').value));
+  }
+
+  function addProduct(id) {
+    const p = state.products.find(x => x.id === id); if (!p) return;
+    const current = state.cart.get(id);
+    state.cart.set(id, { id, name: p.name, sku: p.sku, unit_price: Number(p.selling_price), quantity: (current?.quantity || 0) + 1, inventory_product_id: p.inventory_product_id });
+    render();
+  }
+  function changeQty(id, delta) {
+    const item = state.cart.get(id); if (!item) return;
+    item.quantity += delta; if (item.quantity <= 0) state.cart.delete(id); else state.cart.set(id, item); render();
+  }
+
+  async function load() {
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    if (authError) throw authError; state.user = auth.user;
+    if (!state.user) throw new Error('Silakan login terlebih dahulu.');
+    const [products, registers] = await Promise.all([
+      supabase.schema('eco').from('pos_products').select('id,name,sku,selling_price,inventory_product_id').eq('org_id', orgId).order('name'),
+      supabase.schema('eco').from('pos_registers').select('id,name,warehouse_id,active').eq('org_id', orgId).eq('active', true).order('name')
+    ]);
+    if (products.error) throw products.error; if (registers.error) throw registers.error;
+    state.products = products.data || []; state.registers = registers.data || [];
+    if (state.registers.length === 1) state.register = state.registers[0];
+    if (state.register) await findOpenShift();
+    render();
+  }
+
+  async function findOpenShift() {
+    const { data, error } = await supabase.schema('eco').from('pos_shifts').select('id,register_id,cashier_id,status')
+      .eq('org_id', orgId).eq('register_id', state.register.id).eq('cashier_id', state.user.id).eq('status', 'open').maybeSingle();
+    if (error) throw error; state.shift = data;
+  }
+
+  async function openShift() {
+    try {
+      const { data, error } = await supabase.schema('eco').from('pos_shifts').insert({
+        org_id: orgId, register_id: state.register.id, cashier_id: state.user.id, opening_cash: 0
+      }).select('id,register_id,cashier_id,status').single();
+      if (error) throw error; state.shift = data; render('Shift kasir berhasil dibuka.');
+    } catch (e) { render(e.message, 'error'); }
+  }
+
+  async function checkout(method) {
+    if (state.busy) return; state.busy = true; render();
+    try {
+      const t = totals();
+      if (!state.shift || !state.cart.size || t.total <= 0) throw new Error('Shift, keranjang, atau total transaksi tidak valid.');
+      const receipt = makeReceipt();
+      const { data: sale, error: saleError } = await supabase.schema('eco').from('pos_sales').insert({
+        org_id: orgId, register_id: state.register.id, shift_id: state.shift.id, cashier_id: state.user.id,
+        receipt_number: receipt, subtotal: t.subtotal, discount: t.discount, tax: t.tax, total: t.total, status: 'draft'
+      }).select('id').single();
+      if (saleError) throw saleError;
+      const items = [...state.cart.values()].map(x => ({
+        org_id: orgId, sale_id: sale.id, product_id: x.id, inventory_product_id: x.inventory_product_id || null,
+        product_name: x.name, sku: x.sku || null, quantity: x.quantity, unit_price: x.unit_price,
+        discount: 0, line_total: x.quantity * x.unit_price
+      }));
+      const { error: itemError } = await supabase.schema('eco').from('pos_sale_items').insert(items);
+      if (itemError) throw itemError;
+      const { error: rpcError } = await supabase.schema('eco').rpc('pos_complete_sale', {
+        p_org: orgId, p_sale: sale.id, p_payment_method: method, p_amount: t.total, p_reference: null
+      });
+      if (rpcError) {
+        // RPC is transactional. If it failed, remove only the still-draft shell
+        // so failed attempts do not leave orphaned draft sales in the register.
+        const { data: currentSale } = await supabase.schema('eco').from('pos_sales')
+          .select('id,status').eq('org_id', orgId).eq('id', sale.id).maybeSingle();
+        if (currentSale && currentSale.status === 'draft') {
+          await supabase.schema('eco').from('pos_sale_items').delete().eq('org_id', orgId).eq('sale_id', sale.id);
+          await supabase.schema('eco').from('pos_sales').delete().eq('org_id', orgId).eq('id', sale.id).eq('status', 'draft');
+        }
+        throw rpcError;
+      }
+      state.cart.clear(); state.discount = 0; state.tax = 0; state.busy = false;
+      render(`Transaksi berhasil. No. struk: ${receipt}`); onComplete({ saleId: sale.id, receiptNumber: receipt, total: t.total });
+    } catch (e) { state.busy = false; render(`Checkout gagal: ${e.message}`, 'error'); }
+  }
+
+  load().catch(e => render(`Gagal memuat Radar POS: ${e.message}`, 'error'));
+  return { refresh: load, destroy: () => { root.replaceChildren(); } };
+}
+
+window.RadarPOS = Object.freeze({ mount: mountRadarPOS });
+
+;window.__mods["pos"] = true;
+</script>
 <script data-mod="app">
 (function () {
   'use strict';
-  const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota;
+  const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota; const P = window.RadarPOS;
+  let posInstance = null;
   // Radar Nota berjalan sebagai modul internal di portal ini.
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1632,7 +1849,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
 
   /* ---------- tampilan ---------- */
   const NAV = () => [
-    ['dashboard', 'Beranda', 'home'], ['nota', 'Radar Nota', 'nota'], ['inventory', 'Inventory', 'inventory'], ['catalog', 'Produk', 'grid'],
+    ['dashboard', 'Beranda', 'home'], ['nota', 'Radar Nota', 'nota'], ['pos', 'Radar POS', 'pos'], ['inventory', 'Inventory', 'inventory'], ['catalog', 'Produk', 'grid'],
     ['org', st.org && isUmkm() ? 'Tim' : 'Organisasi', 'org'], ['billing', 'Langganan', 'card'], ['account', 'Akun', 'user']
   ];
 
@@ -1640,9 +1857,11 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     const root = $('#root');
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
-    const pages = { dashboard: dashboardView, nota: notaView, inventory: inventoryView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
+    const pages = { dashboard: dashboardView, nota: notaView, pos: posView, inventory: inventoryView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
+    if (st.page !== 'pos' && posInstance) { posInstance.destroy(); posInstance = null; }
     root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
     bindAfter();
+    if (st.page === 'pos') mountPOS();
   }
 
   function shell(content) {
@@ -1692,6 +1911,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     if (s === 'available') cta = p.key === 'nota'
       ? `<span class="row wrap" style="gap:8px"><button class="btn primary sm" data-act="open-nota">Buka Radar Nota</button><button class="btn ghost sm" data-act="open-product" data-key="nota">Detail</button></span>`
       : p.key === 'inventory' ? `<button class="btn primary sm" data-act="open-inventory">Buka Inventory</button>`
+      : p.key === 'pos' ? `<button class="btn primary sm" data-act="open-pos">Buka Radar POS</button>`
       : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Buka</button>`;
     else if (s === 'planned') cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
     else cta = `<button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button>`;
@@ -1741,7 +1961,8 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
   function productSheet(key) {
     const p = E.getProduct(key), s = E.productState(st.ent, key), need = E.minPlanFor({ product: key });
     let body;
-    if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional beta untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
+    if (p.key === 'pos') body = `<p class="muted">Radar POS terhubung ke produk POS, register, shift, pembayaran, dan pemotongan stok Inventory melalui RPC checkout.</p><button class="btn primary block" data-act="open-pos" style="margin-top:14px">Buka Radar POS</button>`;
+    else if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional beta untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
     else if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
@@ -1749,6 +1970,20 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${p.status === 'live' ? 'live' : ''}">${p.status === 'live' ? 'Aktif' : p.status === 'beta' ? 'Beta' : 'Direncanakan'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
       <div style="margin-top:16px">${body}</div>
       <p class="muted" style="margin-top:14px;font-size:.88rem">Paket minimum: <strong>${esc(E.getPlan(need).name)}</strong>. ${s === 'locked' ? 'Organisasi ini belum memilikinya.' : 'Termasuk dalam paket organisasi ini.'}</p>`;
+  }
+
+  function posView() {
+    if (E.productState(st.ent, 'pos') === 'locked') return `<div class="page-head"><div><span class="badge">RADAR POS</span><h1>Kasir</h1><p>Modul POS tersedia mulai paket Professional.</p></div></div><section class="card stack"><h2>Upgrade paket organisasi</h2><p class="muted">POS membutuhkan paket yang mencakup Radar POS dan Inventory.</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (D.mode !== 'supabase' || !window.RadarSupabaseClient) return `<div class="page-head"><div><span class="badge">RADAR POS</span><h1>Kasir</h1><p>Antarmuka kasir terintegrasi dengan portal.</p></div></div><section class="card notice info">Radar POS membutuhkan koneksi Supabase aktif. Mode demo tidak membuat transaksi POS sungguhan.</section>`;
+    return `<div class="page-head"><div><span class="badge live">RADAR POS</span><h1>Kasir</h1><p>${esc(st.org.name)} · Penjualan dan stok Inventory</p></div></div><div id="radar-pos-root"></div>`;
+  }
+
+  function mountPOS() {
+    const target = document.getElementById('radar-pos-root');
+    if (!target || !P || !window.RadarSupabaseClient || !st.orgId) return;
+    if (posInstance) posInstance.destroy();
+    posInstance = P.mount({ root: target, supabase: window.RadarSupabaseClient, orgId: st.orgId,
+      onComplete: info => { toast('Transaksi berhasil: ' + info.receiptNumber); } });
   }
 
   function inventoryView() {
@@ -1905,7 +2140,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
     if (a.startsWith('inv-') && I) { I.click(a,el,{D,orgId:st.orgId,org:st.org,render,toast}).then(()=>{}); return; }
     const h = {
-      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-inventory': () => go('inventory'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
+      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-pos': () => go('pos'), 'open-inventory': () => go('inventory'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
       'open-product': () => { st.overlay = { type: 'product', key: el.dataset.key }; render(); },
       'open-notif': () => { st.overlay = { type: 'notif' }; render(); }, 'open-search': () => { st.overlay = { type: 'search' }; render(); },
       'open-create-org': () => { st.overlay = { type: 'create-org' }; render(); },
@@ -1958,10 +2193,10 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     if (ev.key === 'Escape' && st.overlay) { st.overlay = null; render(); }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k' && st.user) { ev.preventDefault(); st.overlay = { type: 'search' }; render(); }
   });
-  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'nota', 'inventory', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
+  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'nota', 'pos', 'inventory', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
 
   (async function init() {
-    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'inventory', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
+    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'pos', 'inventory', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
     if (window.RadarBoot) D = await window.RadarBoot();
     try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; }
     render();
