@@ -1,6 +1,7 @@
 (function () {
   'use strict';
-  const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota;
+  const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota; const P = window.RadarPOS;
+  let posInstance = null;
   // Radar Nota berjalan sebagai modul internal di portal ini.
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,7 +78,7 @@
 
   /* ---------- tampilan ---------- */
   const NAV = () => [
-    ['dashboard', 'Beranda', 'home'], ['nota', 'Radar Nota', 'nota'], ['inventory', 'Inventory', 'inventory'], ['catalog', 'Produk', 'grid'],
+    ['dashboard', 'Beranda', 'home'], ['nota', 'Radar Nota', 'nota'], ['pos', 'Radar POS', 'pos'], ['inventory', 'Inventory', 'inventory'], ['catalog', 'Produk', 'grid'],
     ['org', st.org && isUmkm() ? 'Tim' : 'Organisasi', 'org'], ['billing', 'Langganan', 'card'], ['account', 'Akun', 'user']
   ];
 
@@ -85,9 +86,11 @@
     const root = $('#root');
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
-    const pages = { dashboard: dashboardView, nota: notaView, inventory: inventoryView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
+    const pages = { dashboard: dashboardView, nota: notaView, pos: posView, inventory: inventoryView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
+    if (st.page !== 'pos' && posInstance) { posInstance.destroy(); posInstance = null; }
     root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
     bindAfter();
+    if (st.page === 'pos') mountPOS();
   }
 
   function shell(content) {
@@ -137,6 +140,7 @@
     if (s === 'available') cta = p.key === 'nota'
       ? `<span class="row wrap" style="gap:8px"><button class="btn primary sm" data-act="open-nota">Buka Radar Nota</button><button class="btn ghost sm" data-act="open-product" data-key="nota">Detail</button></span>`
       : p.key === 'inventory' ? `<button class="btn primary sm" data-act="open-inventory">Buka Inventory</button>`
+      : p.key === 'pos' ? `<button class="btn primary sm" data-act="open-pos">Buka Radar POS</button>`
       : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Buka</button>`;
     else if (s === 'planned') cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
     else cta = `<button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button>`;
@@ -186,7 +190,8 @@
   function productSheet(key) {
     const p = E.getProduct(key), s = E.productState(st.ent, key), need = E.minPlanFor({ product: key });
     let body;
-    if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional beta untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
+    if (p.key === 'pos') body = `<p class="muted">Radar POS terhubung ke produk POS, register, shift, pembayaran, dan pemotongan stok Inventory melalui RPC checkout.</p><button class="btn primary block" data-act="open-pos" style="margin-top:14px">Buka Radar POS</button>`;
+    else if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional beta untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
     else if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
@@ -194,6 +199,20 @@
     return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${p.status === 'live' ? 'live' : ''}">${p.status === 'live' ? 'Aktif' : p.status === 'beta' ? 'Beta' : 'Direncanakan'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
       <div style="margin-top:16px">${body}</div>
       <p class="muted" style="margin-top:14px;font-size:.88rem">Paket minimum: <strong>${esc(E.getPlan(need).name)}</strong>. ${s === 'locked' ? 'Organisasi ini belum memilikinya.' : 'Termasuk dalam paket organisasi ini.'}</p>`;
+  }
+
+  function posView() {
+    if (E.productState(st.ent, 'pos') === 'locked') return `<div class="page-head"><div><span class="badge">RADAR POS</span><h1>Kasir</h1><p>Modul POS tersedia mulai paket Professional.</p></div></div><section class="card stack"><h2>Upgrade paket organisasi</h2><p class="muted">POS membutuhkan paket yang mencakup Radar POS dan Inventory.</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (D.mode !== 'supabase' || !window.RadarSupabaseClient) return `<div class="page-head"><div><span class="badge">RADAR POS</span><h1>Kasir</h1><p>Antarmuka kasir terintegrasi dengan portal.</p></div></div><section class="card notice info">Radar POS membutuhkan koneksi Supabase aktif. Mode demo tidak membuat transaksi POS sungguhan.</section>`;
+    return `<div class="page-head"><div><span class="badge live">RADAR POS</span><h1>Kasir</h1><p>${esc(st.org.name)} · Penjualan dan stok Inventory</p></div></div><div id="radar-pos-root"></div>`;
+  }
+
+  function mountPOS() {
+    const target = document.getElementById('radar-pos-root');
+    if (!target || !P || !window.RadarSupabaseClient || !st.orgId) return;
+    if (posInstance) posInstance.destroy();
+    posInstance = P.mount({ root: target, supabase: window.RadarSupabaseClient, orgId: st.orgId,
+      onComplete: info => { toast('Transaksi berhasil: ' + info.receiptNumber); } });
   }
 
   function inventoryView() {
@@ -350,7 +369,7 @@
     if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
     if (a.startsWith('inv-') && I) { I.click(a,el,{D,orgId:st.orgId,org:st.org,render,toast}).then(()=>{}); return; }
     const h = {
-      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-inventory': () => go('inventory'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
+      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-pos': () => go('pos'), 'open-inventory': () => go('inventory'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
       'open-product': () => { st.overlay = { type: 'product', key: el.dataset.key }; render(); },
       'open-notif': () => { st.overlay = { type: 'notif' }; render(); }, 'open-search': () => { st.overlay = { type: 'search' }; render(); },
       'open-create-org': () => { st.overlay = { type: 'create-org' }; render(); },
@@ -403,10 +422,10 @@
     if (ev.key === 'Escape' && st.overlay) { st.overlay = null; render(); }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k' && st.user) { ev.preventDefault(); st.overlay = { type: 'search' }; render(); }
   });
-  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'nota', 'inventory', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
+  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'nota', 'pos', 'inventory', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
 
   (async function init() {
-    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'inventory', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
+    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'pos', 'inventory', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
     if (window.RadarBoot) D = await window.RadarBoot();
     try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; }
     render();
