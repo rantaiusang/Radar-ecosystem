@@ -26,8 +26,10 @@ with sync_playwright() as p:
         page.goto(URL); page.evaluate('localStorage.clear()'); page.reload()
         check(page.locator('text=Masuk ke mode demo').count() == 1, 'layar login tampil')
         page.screenshot(path=str(SHOTS / f'{label}-login.png'))
-        page.click('text=Masuk ke mode demo'); page.wait_for_selector('h1:has-text("Halo, Andi")')
-        check(True, 'login demo berhasil -> dashboard')
+        page.click('text=Masuk ke mode demo'); page.wait_for_selector('h1:has-text("Katalog produk")')
+        check(page.locator('.bottom button').count() == 5, 'homepage katalog dan navigasi bawah lima menu')
+        page.click('[data-act=nav][data-page=dashboard] >> visible=true'); page.wait_for_selector('h1:has-text("Halo, Andi")')
+        check(True, 'login demo berhasil -> homepage katalog; Beranda membuka dashboard')
 
         # --- UMKM: tampilan sederhana
         pick_org(page, 'Warung Sari Rasa')
