@@ -2,6 +2,7 @@
   'use strict';
   const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota; const T = window.RadarTax; const A = window.RadarAccounting; const X = window.RadarExpense; const P = window.RadarPOS;
   let posInstance = null; let mountedModule = '';
+  const MODULE_PAGES = ['nota', 'accounting', 'expense', 'pos', 'inventory', 'tax'];
   // Radar Nota berjalan sebagai modul internal di portal ini.
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,7 +35,7 @@
   };
   const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k] || IC.grid}"/></svg>`;
 
-  const st = { user: null, orgs: [], orgId: null, org: null, ent: null, page: 'dashboard', orgTab: 'members', catFilter: 'all',
+  const st = { user: null, orgs: [], orgId: null, org: null, ent: null, page: 'catalog', orgLoadError: null, orgTab: 'members', catFilter: 'all',
     overlay: null, toast: null, onbDismissed: false, notaPreview: null };
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
@@ -44,7 +45,13 @@
 
   /* ---------- data ---------- */
   async function refresh() {
-    st.orgs = await D.listOrgs();
+    st.orgLoadError = null;
+    try {
+      st.orgs = await D.listOrgs();
+    } catch (e) {
+      st.orgLoadError = e && e.message ? e.message : String(e);
+      throw e;
+    }
     if (!st.orgs.length) { st.org = null; st.ent = null; st.orgId = null; return; }
     let saved = null; try { saved = localStorage.getItem('radar.org'); } catch (e) { /* abaikan */ }
     if (!st.orgs.some(o => o.id === st.orgId)) st.orgId = st.orgs.some(o => o.id === saved) ? saved : st.orgs[0].id;
@@ -78,13 +85,15 @@
 
   /* ---------- tampilan ---------- */
   const NAV = () => [
-    ['dashboard', 'Beranda', 'home'], ['nota', 'Radar Nota', 'nota'], ['accounting', 'Accounting', 'accounting'], ['expense', 'Pengeluaran', 'expense'], ['pos', 'Radar POS', 'pos'], ['inventory', 'Inventory', 'inventory'], ['tax', 'Radar Tax', 'tax'], ['catalog', 'Produk', 'grid'],
-    ['org', st.org && isUmkm() ? 'Tim' : 'Organisasi', 'org'], ['billing', 'Langganan', 'card'], ['account', 'Akun', 'user']
+    ['dashboard', 'Beranda', 'home'], ['catalog', 'Produk', 'grid'],
+    ['org', st.org && isUmkm() ? 'Organisasi' : 'Organisasi', 'org'],
+    ['billing', 'Langganan', 'card'], ['account', 'Akun', 'user']
   ];
 
   function render() {
     const root = $('#root');
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
+    if (st.orgLoadError) { root.innerHTML = shell(orgLoadErrorView()); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
     const pages = { dashboard: dashboardView, nota: notaView, accounting: accountingView, expense: expenseView, pos: posView, inventory: inventoryView, tax: taxView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
     root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
@@ -97,11 +106,14 @@
     const side = nav.map(([k, l, i]) => `<button class="nav" data-act="nav" data-page="${k}" ${st.page === k ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></button>`).join('');
     const bot = nav.map(([k, l, i]) => `<button data-act="nav" data-page="${k}" ${st.page === k ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></button>`).join('');
     const orgSel = st.orgs.length ? `<label class="sr" for="orgsel">Organisasi aktif</label><select id="orgsel" class="orgsel" data-act="switch-org">${st.orgs.map(o => `<option value="${esc(o.id)}" ${o.id === st.orgId ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>` : '';
-    return `<div class="app">
+    const inModule = MODULE_PAGES.includes(st.page);
+    const back = inModule ? `<button class="btn ghost sm back-home" data-act="back-home">← Kembali ke Produk</button>` : '';
+    return `<div class="app ${inModule ? 'module-mode' : ''}">
       <aside class="side"><div class="brand"><span class="logo"></span>RADAR</div>${side}<div class="grow"></div>
         <div class="me"><div class="row"><span class="avatar">${esc(initials(st.user.name))}</span><div style="min-width:0"><div style="font-weight:600">${esc(st.user.name)}</div><div class="muted" style="font-size:.8rem;overflow:hidden;text-overflow:ellipsis">${esc(st.user.email)}</div></div></div></div></aside>
       <div><div class="main">
         <header class="top"><div class="brand" style="display:${'flex'}"><span class="logo"></span><span class="hide-d">RADAR</span></div><div class="spacer"></div>
+          ${back}
           ${orgSel}
           <button class="iconbtn" data-act="open-search" aria-label="Cari (Ctrl+K)">${icon('search')}</button>
           <button class="iconbtn" data-act="open-notif" aria-label="Notifikasi${n ? ', ' + n + ' baru' : ''}">${icon('bell')}${n ? '<span class="dot"></span>' : ''}</button>
@@ -128,7 +140,11 @@
   }
 
   function emptyOrgView() {
-    return `<div class="page-head"><div><h1>Selamat datang</h1><p>Buat organisasi pertama Anda untuk mulai memakai produk RADAR.</p></div></div>${createOrgForm()}`;
+    return `<div class="page-head"><div><h1>Selamat datang</h1><p>Akun ini belum memiliki organisasi aktif.</p></div></div>${createOrgForm()}`;
+  }
+
+  function orgLoadErrorView() {
+    return `<section class="card stack"><span class="badge warn">GAGAL MEMUAT ORGANISASI</span><h1>Homepage belum dapat dibuka</h1><p class="muted">Data organisasi gagal dibaca dari Supabase. Ini bukan berarti Anda belum memiliki organisasi. Jangan membuat organisasi baru sebelum koneksi berhasil.</p><p class="faint" style="font-size:.82rem">${esc(st.orgLoadError || 'Kesalahan koneksi atau izin baca.')}</p><button class="btn primary" data-act="retry-org-load">Coba muat ulang</button></section>`;
   }
 
   function productTile(p, opts) {
@@ -409,7 +425,20 @@
   }
 
   /* ---------- navigasi & events ---------- */
-  function go(page) { st.overlay = null; st.page = page; mountedModule = ''; if (page !== 'pos' && posInstance) { try { posInstance.destroy(); } catch (_) {} posInstance = null; } if (location.hash !== '#' + page) try { history.replaceState(null, '', '#' + page); } catch (e) { /* frame ber-sandbox */ } render(); const m = $('#page'); if (m) m.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+  function go(page) {
+    if (!page) page = 'catalog';
+    st.overlay = null;
+    st.page = page;
+    mountedModule = '';
+    if (page !== 'pos' && posInstance) { try { posInstance.destroy(); } catch (_) {} posInstance = null; }
+    if (location.hash !== '#' + page) {
+      try { history.pushState({ radarPage: page }, '', '#' + page); }
+      catch (e) { try { location.hash = page; } catch (_) {} }
+    }
+    render();
+    const m = $('#page'); if (m) m.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
   function bindAfter() { const q = $('#q'); if (q) { q.focus(); q.oninput = () => runSearch(q.value); runSearch(q.value); } }
 
   document.addEventListener('click', ev => {
@@ -419,7 +448,7 @@
     if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
     if (a.startsWith('inv-') && I) { I.click(a,el,{D,orgId:st.orgId,org:st.org,render,toast}).then(()=>{}); return; }
     const h = {
-      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-inventory': () => go('inventory'), 'open-pos': () => go('pos'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
+      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-inventory': () => go('inventory'), 'open-pos': () => go('pos'), 'back-home': () => go('catalog'), 'retry-org-load': async () => { try { await refresh(); render(); } catch (e) { st.orgLoadError = e && e.message || String(e); render(); } }, 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
       'open-product': () => { st.overlay = { type: 'product', key: el.dataset.key }; render(); },
       'open-notif': () => { st.overlay = { type: 'notif' }; render(); }, 'open-search': () => { st.overlay = { type: 'search' }; render(); },
       'open-create-org': () => { st.overlay = { type: 'create-org' }; render(); },
@@ -461,7 +490,7 @@
       render();
       return;
     }
-    if (k === 'login') D.signIn(v('em'), v('pw')).then(async u => { st.user = u; await refresh(); go(location.hash.replace('#', '') || 'dashboard'); }).catch(e => { st.toast = { msg: ERR[e.message] || e.message, err: true }; render(); });
+    if (k === 'login') D.signIn(v('em'), v('pw')).then(async u => { st.user = u; await refresh(); go(location.hash.replace('#', '') || 'catalog'); }).catch(e => { st.toast = { msg: ERR[e.message] || e.message, err: true }; render(); });
     if (k === 'add-member') act(() => D.addMember(st.orgId, v('am-e'), v('am-r')), 'Undangan ditambahkan');
     if (k === 'add-branch') act(() => D.addBranch(st.orgId, v('br')), 'Cabang ditambahkan');
     if (k === 'add-dept') act(() => D.addDepartment(st.orgId, v('dp')), 'Departemen ditambahkan');
@@ -472,12 +501,24 @@
     if (ev.key === 'Escape' && st.overlay) { st.overlay = null; render(); }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k' && st.user) { ev.preventDefault(); st.overlay = { type: 'search' }; render(); }
   });
-  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
+  function syncRouteFromUrl() {
+    const p = location.hash.replace('#', '');
+    const valid = ['dashboard', 'nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'];
+    if (st.user && valid.includes(p) && p !== st.page) {
+      st.page = p; st.overlay = null; mountedModule = ''; render(); window.scrollTo(0, 0);
+    }
+  }
+  window.addEventListener('hashchange', syncRouteFromUrl);
+  window.addEventListener('popstate', syncRouteFromUrl);
 
   (async function init() {
     const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
     if (window.RadarBoot) D = await window.RadarBoot();
-    try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; }
+    try { st.user = await D.getSession(); } catch (e) { st.user = null; }
+    if (st.user) {
+      try { await refresh(); }
+      catch (e) { st.orgLoadError = e && e.message ? e.message : String(e); }
+    }
     render();
   })();
   window.__radar = { st, E, D }; // untuk pengujian
