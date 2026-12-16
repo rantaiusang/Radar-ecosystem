@@ -4,9 +4,8 @@
  * Expense Management System
  * File: portal/src/expense.js
  *
- * STANDALONE DEVELOPMENT VERSION
- * Belum terhubung ke Supabase.
- * Data disimpan lokal di browser untuk pengembangan dan pengujian.
+ * Produksi: data dibaca dan ditulis lewat adapter Supabase (expense*).
+ * Tanpa adapter (build demo): data disimpan lokal di browser.
  */
 
 (function (root) {
@@ -81,6 +80,10 @@
   let filterStatus = 'all';
   let filterCategory = 'all';
   let notice = null;
+  let remote = null; // { api, orgId } saat terhubung ke Supabase
+  let loadError = '';
+  let loading = false;
+  let saving = false;
 
   function loadData() {
     try {
@@ -112,6 +115,28 @@
     } catch (error) {
       showNotice('Penyimpanan browser gagal. Periksa kapasitas penyimpanan.', 'error');
       return false;
+    }
+  }
+
+  async function reload() {
+    const ctx = remote;
+    const next = await ctx.api.expenseLoad(ctx.orgId);
+    if (ctx !== remote) return; // organisasi sudah berganti
+    data = next;
+  }
+
+  async function write(call, message) {
+    if (saving) return;
+    saving = true;
+    try {
+      await call(remote.api, remote.orgId);
+      await reload();
+      showNotice(message);
+    } catch (error) {
+      try { await reload(); } catch (_) { /* pesan galat asli tetap ditampilkan */ }
+      showNotice(error.message === 'forbidden' ? 'Peran Anda tidak memiliki izin untuk tindakan ini.' : error.message, 'error');
+    } finally {
+      saving = false;
     }
   }
 
@@ -159,6 +184,8 @@
 
   function statusLabel(status) {
     return ({
+      draft: 'Draft',
+      void: 'Dibatalkan',
       pending: 'Menunggu persetujuan',
       approved: 'Disetujui',
       rejected: 'Ditolak',
@@ -186,6 +213,12 @@
     if (!data.categories.some(c => c.id === form.category_id)) {
       throw new Error('Pilih kategori yang valid.');
     }
+
+    if (remote) return write((api, org) => api.expenseCreate(org, {
+      title: form.title.trim(), amount, date: form.date, category_id: form.category_id,
+      vendor_id: form.vendor_id || null, payment_method: form.payment_method,
+      description: (form.description || '').trim(), reference: (form.reference || '').trim()
+    }), 'Pengeluaran disimpan dan diajukan.');
 
     const requiresApproval =
       data.settings.approvalRequired &&
@@ -234,6 +267,8 @@
       throw new Error('Status tidak valid.');
     }
 
+    if (remote) return write((api, org) => api.expenseDecide(org, transactionId, nextStatus, reason), 'Status pengeluaran berhasil diperbarui.');
+
     transaction.status = nextStatus;
     transaction.approved_at = nextStatus === 'approved'
       ? new Date().toISOString()
@@ -259,6 +294,8 @@
       throw new Error('Hanya transaksi yang disetujui dapat ditandai dibayar.');
     }
 
+    if (remote) return write((api, org) => api.expenseMarkPaid(org, transactionId), 'Pengeluaran ditandai sudah dibayar.');
+
     transaction.status = 'paid';
     transaction.paid_at = new Date().toISOString();
 
@@ -275,6 +312,8 @@
       throw new Error('Kategori sudah tersedia.');
     }
 
+    if (remote) return write((api, org) => api.expenseAddCategory(org, name), 'Kategori berhasil ditambahkan.');
+
     data.categories.push({
       id: id('cat'),
       name,
@@ -289,6 +328,8 @@
   function addVendor(form) {
     const name = form.name.trim();
     if (!name) throw new Error('Nama vendor wajib diisi.');
+
+    if (remote) return write((api, org) => api.expenseAddVendor(org, { name, contact: (form.contact || '').trim(), notes: (form.notes || '').trim() }), 'Vendor berhasil ditambahkan.');
 
     data.vendors.push({
       id: id('vendor'),
@@ -311,6 +352,8 @@
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new Error('Anggaran harus lebih besar dari nol.');
     }
+
+    if (remote) return write((api, org) => api.expenseSaveBudget(org, { category_id: form.category_id, month: form.month, amount }), 'Anggaran berhasil disimpan.');
 
     const existing = data.budgets.find(b =>
       b.category_id === form.category_id && b.month === form.month
@@ -340,6 +383,10 @@
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new Error('Nominal harus lebih besar dari nol.');
     }
+
+    if (remote) return write((api, org) => api.expenseAddRecurring(org, {
+      title: form.title.trim(), amount, category_id: form.category_id, frequency: form.frequency, next_date: form.next_date
+    }), 'Pengeluaran rutin berhasil dibuat.');
 
     data.recurring.push({
       id: id('rec'),
@@ -535,13 +582,14 @@
     if (!items.length) return '<div class="re-empty">Belum ada transaksi pengeluaran.</div>';
 
     return `<div class="re-table-wrap"><table class="re-table">
-      <thead><tr><th>Tanggal</th><th>Pengeluaran</th><th>Kategori</th><th>Status</th><th class="re-right">Nominal</th></tr></thead>
+      <thead><tr><th>Tanggal</th><th>Pengeluaran</th><th>Kategori</th><th>Status</th><th class="re-right">Nominal</th><th></th></tr></thead>
       <tbody>${items.map(t => `<tr>
         <td>${formatDate(t.date)}</td>
         <td><b>${esc(t.title)}</b><div class="re-muted">${esc(vendorName(t.vendor_id))}</div></td>
         <td>${esc(categoryName(t.category_id))}</td>
         <td><span class="re-status ${statusClass(t.status)}">${statusLabel(t.status)}</span></td>
         <td class="re-right">${money(t.amount)}</td>
+        <td>${t.status === 'approved' ? `<button class="re-btn" data-paid="${esc(t.id)}">Tandai dibayar</button>` : t.status === 'draft' && remote ? `<button class="re-btn" data-submit-draft="${esc(t.id)}">Ajukan</button>` : ''}</td>
       </tr>`).join('')}</tbody>
     </table></div>`;
   }
@@ -784,14 +832,21 @@
         </div>
         <div class="re-field full"><button class="re-btn primary" type="submit">Simpan pengaturan</button></div>
       </form>
-      <hr style="border:0;border-top:1px solid var(--line,#e5ebf1);margin:18px 0">
+      ${remote ? (hasLocalData() ? `<hr style="border:0;border-top:1px solid var(--line,#e5ebf1);margin:18px 0">
+      <h3>Data lama di browser ini</h3>
+      <p class="re-muted">Catatan versi lokal tetap tersimpan dan tidak diimpor otomatis ke database.</p>
+      <div class="re-actions"><button class="re-btn" data-action="export-local">Ekspor data lama (CSV)</button></div>` : '') : `      <hr style="border:0;border-top:1px solid var(--line,#e5ebf1);margin:18px 0">
       <h3>Data pengembangan lokal</h3>
       <p class="re-muted">Data saat ini tersimpan pada browser dan belum tersinkronisasi antarperangkat.</p>
       <div class="re-actions">
         <button class="re-btn" data-action="export">Ekspor transaksi CSV</button>
         <button class="re-btn danger" data-action="reset">Reset seluruh data lokal</button>
-      </div>
+      </div>`}
     </div>`;
+  }
+
+  function hasLocalData() {
+    try { return !!root.localStorage.getItem(KEY); } catch (_) { return false; }
   }
 
   function content() {
@@ -811,6 +866,13 @@
 
   function render() {
     if (!host) return;
+
+    if (remote && (loading || loadError)) {
+      host.innerHTML = `${styles()}<section class="re-app"><h2 class="re-title">RADAR Expense</h2>${loading
+        ? '<div class="re-card re-empty">Memuat data pengeluaran…</div>'
+        : `<div class="re-notice error">Data pengeluaran tidak dapat dimuat: ${esc(loadError)}</div><button class="re-btn" data-retry>Coba lagi</button>`}</section>`;
+      return;
+    }
 
     host.innerHTML = `
       ${styles()}
@@ -841,7 +903,7 @@
           <main class="re-content">${content()}</main>
         </div>
         <p class="re-muted" style="margin-top:15px">
-          RADAR Expense · Standalone Development Mode · Data lokal browser
+          ${remote ? 'RADAR Expense · Terhubung ke database organisasi' : 'RADAR Expense · Mode demo · Data lokal browser'}
         </p>
       </section>`;
   }
@@ -856,6 +918,9 @@
       case 'budget': return addBudget(values);
       case 'recurring': return addRecurring(values);
       case 'settings':
+        if (remote) return write((api, org) => api.expenseSaveSettings(org, {
+          approvalLimit: Number(values.approvalLimit), approvalRequired: values.approvalRequired === 'true'
+        }), 'Pengaturan berhasil disimpan.');
         data.settings.approvalLimit = Number(values.approvalLimit);
         data.settings.approvalRequired = values.approvalRequired === 'true';
         audit('settings_updated', 'Pengaturan Expense diperbarui');
@@ -891,10 +956,27 @@
         return;
       }
 
+      const paid = event.target.closest('[data-paid]');
+      if (paid) {
+        try { markPaid(paid.dataset.paid); }
+        catch (e) { showNotice(e.message, 'error'); }
+        return;
+      }
+
+      const draft = event.target.closest('[data-submit-draft]');
+      if (draft && remote) {
+        write((api, org) => api.expenseSubmit(org, draft.dataset.submitDraft), 'Pengeluaran diajukan.');
+        return;
+      }
+
+      if (event.target.closest('[data-retry]')) { open(); return; }
+
       const recurring = event.target.closest('[data-toggle-recurring]');
       if (recurring) {
         const item = data.recurring.find(r => r.id === recurring.dataset.toggleRecurring);
-        if (item) {
+        if (item && remote) {
+          write((api, org) => api.expenseSetRecurring(org, item.id, !item.active), 'Status pengeluaran rutin diperbarui.');
+        } else if (item) {
           item.active = !item.active;
           audit('recurring_toggled', item.title + ' ' + (item.active ? 'diaktifkan' : 'dinonaktifkan'));
           saveData();
@@ -907,6 +989,15 @@
       if (!action) return;
 
       if (action.dataset.action === 'export') exportCSV();
+
+      if (action.dataset.action === 'export-local') {
+        if (!root.confirm('Data lama di browser ini tidak terikat akun dan bisa berasal dari pengguna lain. Lanjutkan ekspor?')) return;
+        const current = data;
+        data = initialData();
+        loadData();
+        exportCSV();
+        data = current;
+      }
 
       if (action.dataset.action === 'reset') {
         if (!root.confirm('PERINGATAN: Hapus seluruh data RADAR Expense lokal di browser ini?')) return;
@@ -956,15 +1047,28 @@
     });
   }
 
-  function mount(element) {
+  async function open() {
+    const ctx = remote;
+    loading = true; loadError = ''; render();
+    try { await reload(); }
+    catch (error) { if (ctx === remote) loadError = error.message || String(error); }
+    if (ctx !== remote) return;
+    loading = false; render();
+  }
+
+  function mount(element, options) {
     if (!element) throw new Error('RADAR Expense: elemen mount tidak ditemukan.');
 
     host = typeof element === 'string' ? $(element) : element;
     if (!host) throw new Error('RADAR Expense: selector tidak ditemukan.');
 
-    loadData();
+    remote = options && options.adapter && typeof options.adapter.expenseLoad === 'function'
+      ? { api: options.adapter, orgId: options.orgId } : null;
+    data = initialData();
+    activePage = 'dashboard'; search = ''; filterStatus = 'all'; filterCategory = 'all';
+    notice = null; loadError = ''; loading = false; saving = false;
     bind();
-    render();
+    if (remote) open(); else { loadData(); render(); }
 
     return api;
   }
