@@ -15,6 +15,7 @@ const MODULES = [
   ['adapter-supabase', 'src/adapter-supabase.js'],
   ['nota', 'src/nota.js'],
   ['inventory', 'src/inventory.js'],
+  ['pos', 'src/pos.js'],
   ['app', 'src/app.js']
 ];
 // Mode demo hanya dimasukkan bila anon key belum diisi. Build produksi tetap tanpa adapter demo.
