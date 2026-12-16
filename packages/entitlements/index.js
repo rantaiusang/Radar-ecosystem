@@ -17,7 +17,7 @@
     { key: 'nota',       name: 'Radar Nota',       status: 'live',    tagline: 'Nota, invoice, kuitansi, dan riwayat transaksi', stage: 0 },
     { key: 'accounting', name: 'Radar Accounting', status: 'planned', tagline: 'Pembukuan, jurnal, buku besar, laporan keuangan', stage: 2 },
     { key: 'expense',    name: 'Radar Expense',    status: 'planned', tagline: 'Pengeluaran, anggaran, reimbursement, approval', stage: 2 },
-    { key: 'pos',        name: 'Radar POS',        status: 'planned', tagline: 'Kasir, struk, shift, multi-outlet', stage: 3 },
+    { key: 'pos',        name: 'Radar POS',        status: 'beta', tagline: 'Kasir, struk, shift, pembayaran, dan integrasi stok Inventory', stage: 3 },
     { key: 'inventory',  name: 'Radar Inventory',  status: 'beta', tagline: 'Produk, stok, multi-gudang, transfer stok', stage: 3 },
     { key: 'crm',        name: 'Radar CRM',        status: 'planned', tagline: 'Pelanggan, prospek, pipeline penjualan', stage: 3 },
     { key: 'hr',         name: 'Radar HR',         status: 'planned', tagline: 'Karyawan, absensi, cuti, penggajian', stage: 4 },
