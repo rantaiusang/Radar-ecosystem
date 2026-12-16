@@ -40,6 +40,17 @@
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
   const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
+  // Pastikan data langganan dan entitlement selalu memiliki bentuk aman sebelum UI dirender.
+  function ensureEntitlements() {
+    if (!st.org) { st.ent = null; return null; }
+    if (!st.org.sub || typeof st.org.sub !== 'object') st.org.sub = { plan_key: 'free', status: 'active', billing_cycle: 'monthly', current_period_end: null };
+    if (!Array.isArray(st.org.addons)) st.org.addons = [];
+    if (!st.ent || typeof st.ent !== 'object' || !st.ent.limits) {
+      try { st.ent = E.resolve(st.org.sub, st.org.addons) || null; } catch (_) { st.ent = null; }
+    }
+    if (!st.ent) st.ent = { plan_key: 'free', downgraded: false, products: [], features: [], limits: { users: 1, branches: 1, tx_per_month: 0, storage_mb: 0 } };
+    return st.ent;
+  }
   const usedUsers = () => st.org.members.length;
   const isUmkm = () => st.org.segment === 'umkm';
 
@@ -56,7 +67,8 @@
     let saved = null; try { saved = localStorage.getItem('radar.org'); } catch (e) { /* abaikan */ }
     if (!st.orgs.some(o => o.id === st.orgId)) st.orgId = st.orgs.some(o => o.id === saved) ? saved : st.orgs[0].id;
     st.org = await D.getOrg(st.orgId);
-    st.ent = E.resolve(st.org.sub, st.org.addons);
+    st.ent = E.resolve(st.org.sub || { plan_key: 'free', status: 'active' }, st.org.addons || []) || null;
+    ensureEntitlements();
   }
   async function act(fn, okMsg) {
     try { await fn(); await refresh(); if (okMsg) toast(okMsg); } catch (e) { toast(ERR[e.message] || ('Gagal: ' + e.message), true); await refresh().catch(() => 0); }
@@ -72,7 +84,9 @@
     return v === true ? 'Premium Radar Nota: aktif' : v === false ? 'Premium Radar Nota: tidak aktif' : 'Status Premium Radar Nota belum dapat dibaca';
   }
   function notifications() {
-    const n = [], o = st.org, ent = st.ent, left = E.daysLeft(o.sub);
+    const n = [], o = st.org, ent = ensureEntitlements();
+    if (!o || !ent) return n;
+    const left = E.daysLeft(o.sub);
     if (ent.downgraded) n.push({ lvl: 'bad', t: 'Langganan tidak aktif', d: `Hak akses diturunkan ke paket Free karena langganan ${E.getPlan(o.sub.plan_key).name} berstatus ${o.sub.status} atau sudah berakhir.` });
     else if (o.sub.status === 'past_due') n.push({ lvl: 'warn', t: 'Pembayaran tertunda', d: `Masa tenggang ${E.GRACE_DAYS} hari berjalan. Selesaikan pembayaran agar paket tidak turun ke Free.` });
     else if (left !== null && left <= 14 && left >= 0) n.push({ lvl: 'warn', t: o.sub.status === 'trialing' ? 'Masa uji coba segera berakhir' : 'Langganan segera berakhir', d: `Berakhir ${left === 0 ? 'hari ini' : 'dalam ' + left + ' hari'} (${fmtDate(o.sub.current_period_end)}).` });
@@ -92,6 +106,7 @@
 
   function render() {
     const root = $('#root');
+    if (st.org) ensureEntitlements();
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
     if (st.orgLoadError) { root.innerHTML = shell(orgLoadErrorView()); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
@@ -123,8 +138,7 @@
   }
 
   function loginView() {
-    const adapterReady = !!D && typeof D.getSession === 'function' && typeof D.signIn === 'function';
-    const live = adapterReady && D.mode === 'supabase';
+    const live = D.mode === 'supabase';
     const mode = live ? st.authMode : 'login';
     const title = mode === 'register' ? 'Buat akun RADAR' : mode === 'forgot' ? 'Atur ulang kata sandi' : 'Silahkan Login';
     const description = mode === 'register' ? 'Daftar menggunakan email aktif. Konfirmasi email mungkin diperlukan sebelum masuk.' : mode === 'forgot' ? 'Kami akan mengirim tautan pemulihan ke email Anda.' : 'Masuk menggunakan akun Anda untuk mengakses seluruh layanan ';
@@ -138,11 +152,11 @@
         ${mode === 'register' ? '<div class="field"><label for="full-name">Nama lengkap</label><input id="full-name" class="input" type="text" autocomplete="name" minlength="2" required></div>' : ''}
         <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" required></div>
         ${mode !== 'forgot' ? '<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="' + (mode === 'register' ? 'new-password' : 'current-password') + '" minlength="8" required></div>' : ''}
-        <button class="btn primary block" type="submit" ${st.authBusy || !adapterReady ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
+        <button class="btn primary block" type="submit" ${st.authBusy ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
         ${live ? `<div class="row wrap" style="justify-content:space-between;font-size:.88rem">
           ${mode === 'login' ? '<button class="link-btn" type="button" data-act="auth-mode" data-mode="register">Daftar akun</button><button class="link-btn" type="button" data-act="auth-mode" data-mode="forgot">Lupa password?</button>' : '<button class="link-btn" type="button" data-act="auth-mode" data-mode="login">← Kembali ke Masuk</button>'}
-        </div>` : (adapterReady ? '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>' : '')}
-        ${!adapterReady ? `<div class="notice warn">Layanan login belum siap. Periksa koneksi internet dan konfigurasi Supabase, lalu muat ulang. ${window.__bootError ? esc(window.__bootError) : ''}</div>` : (window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}).</div>` : '')}
+        </div>` : '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>'}
+        ${window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}). Portal memakai mode demo.</div>` : ''}
       </form>
       <div class="chips"><span class="badge">UMKM</span><span class="badge">Business</span><span class="badge">Corporate</span></div>
     </div></div>`;
@@ -552,57 +566,15 @@
   window.addEventListener('hashchange', syncRouteFromUrl);
   window.addEventListener('popstate', syncRouteFromUrl);
 
-  window.__radar = { st, E, get D() { return D; } }; // tersedia meskipun proses boot gagal
-
   (async function init() {
-    window.__radarInitState = 'starting';
-    try {
-      const p = location.hash.replace('#', '');
-      if (['dashboard', 'nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
-
-      if (typeof window.RadarBoot === 'function') {
-        D = await window.RadarBoot();
-      } else {
-        D = window.RadarData || null;
-        window.__bootError = window.__bootError || 'Fungsi RadarBoot tidak ditemukan. Periksa adapter-supabase.js.';
-      }
-
-      if (!D || typeof D.getSession !== 'function') {
-        throw new Error(window.__bootError || 'Adapter data belum siap. Periksa koneksi Supabase dan pemuatan supabase-js.');
-      }
-
-      try {
-        st.user = await D.getSession();
-      } catch (e) {
-        st.user = null;
-        window.__bootError = 'Sesi belum dapat diperiksa: ' + ((e && e.message) || String(e));
-      }
-
-      if (st.user) {
-        try { await refresh(); }
-        catch (e) { st.orgLoadError = e && e.message ? e.message : String(e); }
-      }
-      window.__radarInitState = 'ready';
-    } catch (e) {
-      D = D || null;
-      st.user = null;
-      window.__radarInitState = 'degraded';
-      window.__bootError = window.__bootError || (e && e.message) || String(e) || 'Gagal memulai aplikasi.';
-    } finally {
-      try { render(); }
-      catch (e) {
-        window.__radarInitState = 'render-failed';
-        window.__radarInitError = (e && e.message) || String(e);
-        const root = document.getElementById('root');
-        if (root) {
-          root.innerHTML = '<section class="login"><div class="box card stack"><h1>Portal RADAR belum dapat dibuka</h1><p class="muted">Terjadi kesalahan saat menampilkan halaman.</p><pre id="radar-render-error" style="white-space:pre-wrap"></pre><button class="btn primary" id="radar-render-retry" type="button">Muat ulang</button></div></section>';
-          const detail = document.getElementById('radar-render-error');
-          if (detail) detail.textContent = window.__radarInitError;
-          const retry = document.getElementById('radar-render-retry');
-          if (retry) retry.addEventListener('click', () => location.reload());
-        }
-      }
-      window.__radarAppReady = true;
+    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
+    if (window.RadarBoot) D = await window.RadarBoot();
+    try { st.user = await D.getSession(); } catch (e) { st.user = null; }
+    if (st.user) {
+      try { await refresh(); }
+      catch (e) { st.orgLoadError = e && e.message ? e.message : String(e); }
     }
+    render();
   })();
+  window.__radar = { st, E, D }; // untuk pengujian
 })();
