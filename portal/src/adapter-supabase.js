@@ -233,6 +233,28 @@
       },
 
       // ----------------------------------------
+      // RADAR NOTA — LEGACY CLOUD ADAPTER
+      // ----------------------------------------
+      // Radar Nota sudah memiliki implementasi SupabaseCloud sendiri di nota.js.
+      // Adapter ini hanya menyediakan factory agar app.js tidak memanggil fungsi
+      // yang belum ada. Pemetaan tabel/kolom/RPC tetap mengikuti konfigurasi Nota
+      // atau mekanisme pemeriksaan baca-saja milik SupabaseCloud; tidak ditebak di sini.
+      notaCloud(userId, orgId) {
+        requireValue(userId, 'not_authenticated');
+        requireValue(orgId, 'invalid_org_id');
+
+        const nota = root.RadarNota;
+        if (!nota || typeof nota.SupabaseCloud !== 'function') {
+          throw new Error('nota_module_unavailable');
+        }
+
+        const appConfig = root.RADAR_CONFIG || {};
+        const notaConfig = appConfig.nota || {};
+
+        return nota.SupabaseCloud(sb, userId, notaConfig, orgId);
+      },
+
+      // ----------------------------------------
       // AUTHENTICATION
       // ----------------------------------------
 
