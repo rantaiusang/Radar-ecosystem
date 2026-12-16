@@ -125,8 +125,8 @@
   function loginView() {
     const live = D.mode === 'supabase';
     const mode = live ? st.authMode : 'login';
-    const title = mode === 'register' ? 'Buat akun RADAR' : mode === 'forgot' ? 'Atur ulang kata sandi' : 'Masuk ke RADAR';
-    const description = mode === 'register' ? 'Daftar menggunakan email aktif. Konfirmasi email mungkin diperlukan sebelum masuk.' : mode === 'forgot' ? 'Kami akan mengirim tautan pemulihan ke email Anda.' : 'Gunakan akun Radar Nota yang sama (Supabase Auth yang sama).';
+    const title = mode === 'register' ? 'Buat akun RADAR' : mode === 'forgot' ? 'Atur ulang kata sandi' : 'Silahkan Login';
+    const description = mode === 'register' ? 'Daftar menggunakan email aktif. Konfirmasi email mungkin diperlukan sebelum masuk.' : mode === 'forgot' ? 'Kami akan mengirim tautan pemulihan ke email Anda.' : 'Masuk menggunakan akun Anda untuk mengakses seluruh layanan ';
     const submit = mode === 'register' ? 'Daftar' : mode === 'forgot' ? 'Kirim tautan pemulihan' : (live ? 'Masuk' : 'Masuk ke mode demo');
     return `<div class="login"><div class="box">
       <div class="brand" style="margin-bottom:26px"><span class="logo"></span>RADAR BUSINESS ECOSYSTEM</div>
