@@ -27,7 +27,7 @@ if (!/supabaseAnonKey\s*:\s*['\"][^'\"]+/.test(r('src/config.js'))) {
 }
 
 const guard = `
-window.__mods = {}; window.__errs = [];
+window.__mods = {}; window.__errs = []; window.__radarAppReady = false;
 window.addEventListener('error', function (e) { window.__errs.push((e.message || 'error') + (e.lineno ? ' (baris ' + e.lineno + ')' : '')); });
 window.addEventListener('unhandledrejection', function (e) { window.__errs.push('promise: ' + ((e.reason && e.reason.message) || e.reason)); });
 window.__radarFallback = function () {
@@ -43,7 +43,7 @@ window.__radarFallback = function () {
   var b = document.createElement('button'); b.textContent = 'Muat ulang'; b.onclick = function () { location.reload(); }; b.style.cssText = 'padding:8px 16px;border-radius:8px;border:0;background:#161a24;color:#fff;font:inherit'; box.appendChild(b);
   root.appendChild(box);
 };
-window.addEventListener('load', function () { setTimeout(window.__radarFallback, 1200); });
+window.addEventListener('load', function () { setTimeout(window.__radarFallback, 10000); });
 `;
 
 const scripts = MODULES.map(([name, file]) =>
@@ -63,7 +63,7 @@ ${r('src/styles.css')}
 @media(min-width:900px){.top .brand{display:none!important}}
 </style>
 <script>${guard}</script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" async></script>
+<!-- supabase-js dimuat secara terkontrol oleh RadarBoot; hindari pemuatan async ganda. -->
 </head>
 <body>
 <div id="root"><noscript>Portal memerlukan JavaScript.</noscript></div>
