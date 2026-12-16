@@ -1,6 +1,7 @@
 (function () {
   'use strict';
-  const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota; const T = window.RadarTax;
+  const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota; const T = window.RadarTax; const A = window.RadarAccounting; const X = window.RadarExpense; const P = window.RadarPOS;
+  let posInstance = null; let mountedModule = '';
   // Radar Nota berjalan sebagai modul internal di portal ini.
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,7 +78,7 @@
 
   /* ---------- tampilan ---------- */
   const NAV = () => [
-    ['dashboard', 'Beranda', 'home'], ['nota', 'Radar Nota', 'nota'], ['inventory', 'Inventory', 'inventory'], ['tax', 'Radar Tax', 'tax'], ['catalog', 'Produk', 'grid'],
+    ['dashboard', 'Beranda', 'home'], ['nota', 'Radar Nota', 'nota'], ['accounting', 'Accounting', 'accounting'], ['expense', 'Pengeluaran', 'expense'], ['pos', 'Radar POS', 'pos'], ['inventory', 'Inventory', 'inventory'], ['tax', 'Radar Tax', 'tax'], ['catalog', 'Produk', 'grid'],
     ['org', st.org && isUmkm() ? 'Tim' : 'Organisasi', 'org'], ['billing', 'Langganan', 'card'], ['account', 'Akun', 'user']
   ];
 
@@ -85,10 +86,10 @@
     const root = $('#root');
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
-    const pages = { dashboard: dashboardView, nota: notaView, inventory: inventoryView, tax: taxView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
+    const pages = { dashboard: dashboardView, nota: notaView, accounting: accountingView, expense: expenseView, pos: posView, inventory: inventoryView, tax: taxView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
     root.innerHTML = shell((pages[st.page] || dashboardView)()) + overlayView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="status">${esc(st.toast.msg)}</div>` : '');
     bindAfter();
-    if (st.page === 'tax' && T) T.mount(st.orgId);
+    mountActiveModule();
   }
 
   function shell(content) {
@@ -136,8 +137,9 @@
     const access = s === 'locked' ? `<span class="badge warn">Perlu paket ${esc(E.getPlan(need).name)}</span>` : '<span class="badge plan">Termasuk paket Anda</span>';
     let cta;
     if (s === 'available') cta = p.key === 'nota'
-      ? `<span class="row wrap" style="gap:8px"><button class="btn primary sm" data-act="open-nota">Buka Radar Nota</button><button class="btn ghost sm" data-act="open-product" data-key="nota">Detail</button></span>`
+      ? `<span class="row wrap" style="gap:8px"><button class="btn primary sm" data-act="open-nota">Buka Radar Nota</button><button class="btn ghost sm" data-act="open-nota">Detail</button></span>`
       : p.key === 'inventory' ? `<button class="btn primary sm" data-act="open-inventory">Buka Inventory</button>`
+      : ['accounting','expense','pos','tax'].includes(p.key) ? `<button class="btn primary sm" data-act="nav" data-page="${p.key}">Buka</button>`
       : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Buka</button>`;
     else if (s === 'planned') cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
     else cta = `<button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button>`;
@@ -175,6 +177,56 @@
     </div>`;
   }
 
+  function moduleUnavailable(name, detail) {
+    return `<section class="card stack"><span class="badge warn">MODUL BELUM SIAP</span><h2>${esc(name)}</h2><p class="muted">${esc(detail)}</p></section>`;
+  }
+
+  function accountingView() {
+    if (E.productState(st.ent, 'accounting') === 'locked') return `<section class="card stack"><h2>RADAR Accounting</h2><p class="muted">Modul Accounting belum termasuk paket organisasi ini.</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (!A) return moduleUnavailable('RADAR Accounting', 'File modul accounting.js belum dimuat oleh build.');
+    return `<div class="page-head"><div><span class="badge">RADAR ACCOUNTING · PRATINJAU</span><h1>Accounting</h1><p>${esc(st.org.name)} · Buku besar, jurnal, akun, dan periode akuntansi.</p><p class="faint" style="font-size:.8rem">Modul tersedia untuk pengujian internal; validasi alur dan kebijakan akses Supabase tetap diperlukan sebelum produksi.</p></div></div><div id="radar-accounting-root"><section class="card">Memuat Accounting…</section></div>`;
+  }
+
+  function expenseView() {
+    if (E.productState(st.ent, 'expense') === 'locked') return `<section class="card stack"><h2>RADAR Expense</h2><p class="muted">Modul Pengeluaran belum termasuk paket organisasi ini.</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (!X) return moduleUnavailable('RADAR Expense', 'File modul expense.js belum dimuat oleh build.');
+    return `<div class="page-head"><div><span class="badge">RADAR EXPENSE</span><h1>Pengeluaran</h1><p>Kelola dan pantau pengeluaran operasional.</p></div></div><div class="notice warn" style="margin-bottom:14px">Modul Pengeluaran pada versi ini masih memakai penyimpanan lokal browser. Data belum tersinkron ke Supabase dan tidak boleh dianggap sebagai catatan produksi.</div><div id="radar-expense-root"></div>`;
+  }
+
+  function posView() {
+    if (E.productState(st.ent, 'pos') !== 'available') return moduleUnavailable('RADAR POS', 'Modul POS masih berstatus pengembangan pada katalog produk. Menu disiapkan, tetapi transaksi belum dibuka untuk penggunaan umum.');
+    if (D.mode !== 'supabase' || !window.RadarSupabaseClient) return moduleUnavailable('RADAR POS', 'POS membutuhkan koneksi Supabase aktif. Mode demo tidak dapat memproses transaksi.');
+    if (!P) return moduleUnavailable('RADAR POS', 'Modul POS belum berhasil dimuat. Periksa portal/src/pos.js dan build.js.');
+    return `<div class="page-head"><div><span class="badge live">RADAR POS</span><h1>Kasir</h1><p>${esc(st.org.name)} · Penjualan dan stok Inventory.</p></div></div><div id="radar-pos-root"><section class="card">Memuat Radar POS…</section></div>`;
+  }
+
+  function moduleMountError(key, error) {
+    const target = document.getElementById('radar-' + key + '-root');
+    if (target) target.innerHTML = `<div class="notice warn">Modul gagal dibuka: ${esc(error && error.message || error)}</div>`;
+  }
+
+  function mountActiveModule() {
+    const moduleKey = st.page + ':' + st.orgId;
+    if (mountedModule === moduleKey) return;
+    if (posInstance) { try { posInstance.destroy(); } catch (_) {} posInstance = null; }
+    mountedModule = moduleKey;
+    try {
+      if (st.page === 'accounting' && A) Promise.resolve(A.mount(document.getElementById('radar-accounting-root'), st.orgId)).catch(e => moduleMountError('accounting', e));
+      if (st.page === 'expense' && X) X.mount(document.getElementById('radar-expense-root'));
+      if (st.page === 'tax' && T) Promise.resolve(T.mount(st.orgId)).catch(e => moduleMountError('tax', e));
+      if (st.page === 'pos' && P) {
+        const target = document.getElementById('radar-pos-root');
+        if (target) posInstance = P.mount({ root: target, supabase: window.RadarSupabaseClient, orgId: st.orgId,
+          onComplete: () => toast('Transaksi POS berhasil disimpan.') });
+      }
+    } catch (e) {
+      const key = st.page === 'accounting' ? 'accounting' : st.page === 'expense' ? 'expense' : st.page;
+      const target = document.getElementById('radar-' + key + '-root');
+      if (target) target.innerHTML = `<div class="notice warn">Modul gagal dibuka: ${esc(e.message || e)}</div>`;
+      else toast('Modul gagal dibuka: ' + (e.message || e), true);
+    }
+  }
+
   function taxView() {
     if (E.productState(st.ent, 'tax') === 'locked') return `<div class="page-head"><div><span class="badge">RADAR TAX</span><h1>Manajemen Pajak</h1><p>Modul pajak organisasi.</p></div></div><section class="card stack"><h2>Aktifkan Radar Tax</h2><p class="muted">Paket organisasi saat ini belum mencakup Radar Tax.</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
     return `<div id="radar-tax-root"><section class="card"><h1>Radar Tax</h1><p class="muted">Memuat pencatatan pajak…</p></section></div>`;
@@ -192,7 +244,10 @@
   function productSheet(key) {
     const p = E.getProduct(key), s = E.productState(st.ent, key), need = E.minPlanFor({ product: key });
     let body;
-    if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional beta untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
+    if (p.key === 'accounting') body = `<p class="muted">RADAR Accounting untuk akun, periode, jurnal, dan buku besar.</p><button class="btn primary block" data-act="nav" data-page="accounting" style="margin-top:14px">Buka Accounting</button>`;
+    else if (p.key === 'expense') body = `<p class="muted">RADAR Expense untuk pencatatan pengeluaran operasional. Versi ini masih lokal.</p><button class="btn primary block" data-act="nav" data-page="expense" style="margin-top:14px">Buka Pengeluaran</button>`;
+    else if (p.key === 'pos') body = `<p class="muted">RADAR POS untuk kasir, register, shift, pembayaran, dan integrasi stok.</p><button class="btn primary block" data-act="nav" data-page="pos" style="margin-top:14px">Buka Radar POS</button>`;
+    else if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional beta untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
     else if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
@@ -346,7 +401,7 @@
   }
 
   /* ---------- navigasi & events ---------- */
-  function go(page) { st.overlay = null; st.page = page; if (location.hash !== '#' + page) try { history.replaceState(null, '', '#' + page); } catch (e) { /* frame ber-sandbox */ } render(); const m = $('#page'); if (m) m.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+  function go(page) { st.overlay = null; st.page = page; mountedModule = ''; if (page !== 'pos' && posInstance) { try { posInstance.destroy(); } catch (_) {} posInstance = null; } if (location.hash !== '#' + page) try { history.replaceState(null, '', '#' + page); } catch (e) { /* frame ber-sandbox */ } render(); const m = $('#page'); if (m) m.focus({ preventScroll: true }); window.scrollTo(0, 0); }
   function bindAfter() { const q = $('#q'); if (q) { q.focus(); q.oninput = () => runSearch(q.value); runSearch(q.value); } }
 
   document.addEventListener('click', ev => {
@@ -356,7 +411,7 @@
     if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
     if (a.startsWith('inv-') && I) { I.click(a,el,{D,orgId:st.orgId,org:st.org,render,toast}).then(()=>{}); return; }
     const h = {
-      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-inventory': () => go('inventory'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
+      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-inventory': () => go('inventory'), 'open-pos': () => go('pos'), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
       'open-product': () => { st.overlay = { type: 'product', key: el.dataset.key }; render(); },
       'open-notif': () => { st.overlay = { type: 'notif' }; render(); }, 'open-search': () => { st.overlay = { type: 'search' }; render(); },
       'open-create-org': () => { st.overlay = { type: 'create-org' }; render(); },
@@ -409,10 +464,10 @@
     if (ev.key === 'Escape' && st.overlay) { st.overlay = null; render(); }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k' && st.user) { ev.preventDefault(); st.overlay = { type: 'search' }; render(); }
   });
-  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'nota', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
+  window.addEventListener('hashchange', () => { const p = location.hash.replace('#', ''); if (st.user && p && p !== st.page && ['dashboard', 'nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) { st.page = p; st.overlay = null; render(); } });
 
   (async function init() {
-    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
+    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
     if (window.RadarBoot) D = await window.RadarBoot();
     try { st.user = await D.getSession(); if (st.user) await refresh(); } catch (e) { st.user = null; }
     render();
