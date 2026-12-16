@@ -136,13 +136,18 @@
     const status = p.status === 'live' ? '<span class="badge live">Aktif</span>' : p.status === 'beta' ? '<span class="badge vio">Beta</span>' : '<span class="badge">Direncanakan · Tahap ' + p.stage + '</span>';
     const access = s === 'locked' ? `<span class="badge warn">Perlu paket ${esc(E.getPlan(need).name)}</span>` : '<span class="badge plan">Termasuk paket Anda</span>';
     let cta;
-    if (s === 'available') cta = p.key === 'nota'
-      ? `<span class="row wrap" style="gap:8px"><button class="btn primary sm" data-act="open-nota">Buka Radar Nota</button><button class="btn ghost sm" data-act="open-nota">Detail</button></span>`
-      : p.key === 'inventory' ? `<button class="btn primary sm" data-act="open-inventory">Buka Inventory</button>`
-      : ['accounting','expense','pos','tax'].includes(p.key) ? `<button class="btn primary sm" data-act="nav" data-page="${p.key}">Buka</button>`
-      : `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Buka</button>`;
-    else if (s === 'planned') cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
-    else cta = `<button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button>`;
+    if (s === 'available') {
+      // Satu CTA "Detail". Untuk produk yang sudah termasuk paket, tombol membuka modulnya.
+      if (p.key === 'nota') cta = `<button class="btn primary sm" data-act="open-nota">Detail</button>`;
+      else if (p.key === 'inventory') cta = `<button class="btn primary sm" data-act="open-inventory">Detail</button>`;
+      else if (['accounting', 'expense', 'pos', 'tax'].includes(p.key)) cta = `<button class="btn primary sm" data-act="nav" data-page="${p.key}">Detail</button>`;
+      else cta = `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Detail</button>`;
+    } else if (s === 'planned') {
+      cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
+    } else {
+      // Produk di luar paket selalu memakai tombol abu-abu dan menuju halaman paket.
+      cta = `<button class="btn sm catalog-locked-detail" style="background:#252832;color:#a3aab8;border:1px solid #343844" data-act="nav" data-page="billing">Detail</button>`;
+    }
     return `<article class="card ptile"><div class="row between"><span class="picon">${icon(p.key)}</span>${status}</div>
       <div><h3>${esc(p.name)}</h3><p class="muted" style="font-size:.9rem;margin-top:4px">${esc(p.tagline)}</p></div>
       <div class="tag row wrap between" style="gap:8px">${opts && opts.hideAccess ? '' : access}${cta}</div></article>`;
@@ -236,7 +241,7 @@
     const f = st.catFilter;
     const list = E.PRODUCTS.filter(p => { const s = E.productState(st.ent, p.key); return f === 'all' || (f === 'mine' ? s !== 'locked' : s === 'locked'); });
     const tabs = [['all', 'Semua'], ['mine', 'Di paket Anda'], ['locked', 'Perlu upgrade']].map(([k, l]) => `<button role="tab" aria-selected="${f === k}" data-act="cat-filter" data-f="${k}">${l}</button>`).join('');
-    return `<div class="page-head"><div><h1>Katalog produk</h1><p>Satu akun, banyak produk. Radar Nota aktif dan RADAR Inventory tersedia dalam versi beta; produk lainnya dikembangkan bertahap.</p></div></div>
+    return `<div class="page-head"><div><h1>Katalog produk</h1><p>Satu akun untuk seluruh ekosistem RADAR. Produk yang sudah termasuk paket dapat dibuka melalui Detail; produk di luar paket akan mengarahkan Anda ke pilihan langganan.</p></div></div>
     <div class="tabs" role="tablist">${tabs}</div>
     ${list.length ? `<div class="grid g3">${list.map(p => productTile(p)).join('')}</div>` : `<div class="empty"><div class="picon">${icon('grid')}</div><h3>Tidak ada produk</h3><p>Ganti filter untuk melihat produk lain.</p></div>`}`;
   }
@@ -244,7 +249,10 @@
   function productSheet(key) {
     const p = E.getProduct(key), s = E.productState(st.ent, key), need = E.minPlanFor({ product: key });
     let body;
-    if (p.key === 'accounting') body = `<p class="muted">RADAR Accounting untuk akun, periode, jurnal, dan buku besar.</p><button class="btn primary block" data-act="nav" data-page="accounting" style="margin-top:14px">Buka Accounting</button>`;
+    if (s === 'locked') {
+      body = `<p class="muted">Produk ini belum termasuk dalam paket organisasi Anda. Pilih paket yang sesuai untuk membuka akses.</p><button class="btn block catalog-locked-detail" style="background:#252832;color:#a3aab8;border:1px solid #343844" data-act="nav" data-page="billing" style="margin-top:14px">Lihat paket</button>`;
+    }
+    else if (p.key === 'accounting') body = `<p class="muted">RADAR Accounting untuk akun, periode, jurnal, dan buku besar.</p><button class="btn primary block" data-act="nav" data-page="accounting" style="margin-top:14px">Buka Accounting</button>`;
     else if (p.key === 'expense') body = `<p class="muted">RADAR Expense untuk pencatatan pengeluaran operasional. Versi ini masih lokal.</p><button class="btn primary block" data-act="nav" data-page="expense" style="margin-top:14px">Buka Pengeluaran</button>`;
     else if (p.key === 'pos') body = `<p class="muted">RADAR POS untuk kasir, register, shift, pembayaran, dan integrasi stok.</p><button class="btn primary block" data-act="nav" data-page="pos" style="margin-top:14px">Buka Radar POS</button>`;
     else if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional beta untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
