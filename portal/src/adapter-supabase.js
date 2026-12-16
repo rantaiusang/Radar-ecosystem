@@ -347,22 +347,44 @@
           }));
         }
 
-        const rows = ok(await eco()
+        // Ambil keanggotaan dan organisasi dalam dua query terpisah.
+        // Relasi nested `organizations(...)` bergantung pada FK/PostgREST
+        // relationship cache; pada sebagian deployment hasil relasi bisa null
+        // walaupun baris membership ada. Itu membuat app mengira akun belum
+        // memiliki organisasi. Query dua tahap menghindari ketergantungan itu.
+        const memberships = ok(await eco()
           .from('org_members')
-          .select(
-            'role_key, organizations(id, name, segment)'
-          )
+          .select('org_id, role_key')
           .eq('user_id', u.id)
-          .eq('status', 'active'));
+          .eq('status', 'active')) || [];
 
-        return (rows || [])
-          .filter(r => r.organizations)
-          .map(r => ({
-            id: r.organizations.id,
-            name: r.organizations.name,
-            segment: r.organizations.segment,
-            role: r.role_key
-          }));
+        if (!memberships.length) return [];
+
+        const orgIds = [...new Set(memberships
+          .map(row => row.org_id)
+          .filter(Boolean))];
+
+        if (!orgIds.length) return [];
+
+        const organizations = ok(await eco()
+          .from('organizations')
+          .select('id, name, segment')
+          .in('id', orgIds)) || [];
+
+        const byId = new Map(organizations.map(org => [org.id, org]));
+
+        return memberships
+          .map(member => {
+            const org = byId.get(member.org_id);
+            if (!org) return null;
+            return {
+              id: org.id,
+              name: org.name,
+              segment: org.segment,
+              role: member.role_key
+            };
+          })
+          .filter(Boolean);
       },
 
       async getOrg(id) {
