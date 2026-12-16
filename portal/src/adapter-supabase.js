@@ -353,6 +353,7 @@
         }
       );
 
+      root.RadarSupabaseClient = sb;
       root.RadarData = RadarSupabaseAdapter(sb, C);
     } catch (e) {
       root.__bootError = e && e.message ? e.message : 'Gagal memulai Supabase';
