@@ -800,6 +800,8 @@
     state.page = 'dashboard';
     state.error = '';
     state.success = '';
+    // Jangan bawa data organisasi sebelumnya.
+    Object.assign(state, { accounts: [], periods: [], journals: [], ledger: [], report: null, selectedAccount: '', from: '', to: '' });
 
     bind();
     await load();
