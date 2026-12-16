@@ -13,7 +13,7 @@ const money = (value) => new Intl.NumberFormat('id-ID', {
 }).format(Number(value || 0));
 const makeReceipt = () => `POS-${new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
-export function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
+function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
   if (!root || !supabase || !orgId) throw new Error('root, supabase, dan orgId wajib diisi.');
 
   const state = { user: null, products: [], registers: [], register: null, shift: null,
@@ -46,7 +46,7 @@ export function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) 
     root.innerHTML = `<style>${styles}</style><div class="radar-pos">
       <section class="rp-panel"><div class="rp-head"><div><p class="rp-muted" style="margin:0">RADAR BUSINESS ECOSYSTEM</p><h2 class="rp-title">Radar POS</h2></div><span class="rp-muted">${state.shift ? 'Shift aktif' : 'Shift belum aktif'}</span></div>
       <div class="rp-row"><input class="rp-input" id="rp-search" placeholder="Cari nama produk atau SKU..." value="${esc(state.search)}"><select class="rp-select" id="rp-register" style="max-width:190px"><option value="">Pilih register</option>${state.registers.map(r => `<option value="${r.id}" ${state.register?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
-      ${!state.shift ? '<p class="rp-muted">Pilih register, lalu buka shift kasir.</p><button class="rp-btn" id="rp-open-shift" ${!state.register ? 'disabled' : ''}>Buka shift</button>' : ''}
+      ${!state.shift ? `<p class="rp-muted">Pilih register, lalu buka shift kasir.</p><button class="rp-btn" id="rp-open-shift" ${!state.register ? 'disabled' : ''}>Buka shift</button>` : ''}
       <div class="rp-products">${state.products.filter(p => `${p.name} ${p.sku || ''}`.toLowerCase().includes(state.search.toLowerCase())).map(p => `<button class="rp-product" data-product="${p.id}" ${!state.shift ? 'disabled' : ''}><strong>${esc(p.name)}</strong><span class="rp-muted">${esc(p.sku || 'Tanpa SKU')}</span><br><b>${money(p.selling_price)}</b></button>`).join('') || '<p class="rp-muted">Produk tidak ditemukan.</p>'}</div></section>
       <aside class="rp-panel"><h3 style="margin:0 0 12px">Keranjang</h3><div>${[...state.cart.values()].map(x => `<div class="rp-cartline"><div><strong>${esc(x.name)}</strong><div class="rp-muted">${money(x.unit_price)} / unit</div><div class="rp-qty"><button data-minus="${x.id}">−</button><span>${x.quantity}</span><button data-plus="${x.id}">+</button></div></div><strong>${money(x.quantity * x.unit_price)}</strong></div>`).join('') || '<p class="rp-muted">Belum ada produk.</p>'}</div>
       <label class="rp-muted" for="rp-discount">Diskon transaksi (Rp)</label><input class="rp-input" id="rp-discount" type="number" min="0" value="${discount}" style="margin:5px 0 9px">
@@ -140,3 +140,5 @@ export function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) 
   load().catch(e => render(`Gagal memuat Radar POS: ${e.message}`, 'error'));
   return { refresh: load, destroy: () => { root.replaceChildren(); } };
 }
+
+;window.RadarPOS = Object.freeze({ mount: mountRadarPOS });
