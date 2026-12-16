@@ -15,13 +15,13 @@
 
   const PRODUCTS = [
     { key: 'nota',       name: 'Radar Nota',       status: 'live',    tagline: 'Nota, invoice, kuitansi, dan riwayat transaksi', stage: 0 },
-    { key: 'accounting', name: 'Radar Accounting', status: 'planned', tagline: 'Pembukuan, jurnal, buku besar, laporan keuangan', stage: 2 },
-    { key: 'expense',    name: 'Radar Expense',    status: 'planned', tagline: 'Pengeluaran, anggaran, reimbursement, approval', stage: 2 },
+    { key: 'accounting', name: 'Radar Accounting', status: 'beta', tagline: 'Pembukuan, jurnal, buku besar, laporan keuangan', stage: 2 },
+    { key: 'expense',    name: 'Radar Expense',    status: 'beta', tagline: 'Pengeluaran, anggaran, reimbursement, approval', stage: 2 },
     { key: 'pos',        name: 'Radar POS',        status: 'beta', tagline: 'Kasir, struk, shift, pembayaran, dan integrasi stok Inventory', stage: 3 },
     { key: 'inventory',  name: 'Radar Inventory',  status: 'beta', tagline: 'Produk, stok, multi-gudang, transfer stok', stage: 3 },
     { key: 'crm',        name: 'Radar CRM',        status: 'planned', tagline: 'Pelanggan, prospek, pipeline penjualan', stage: 3 },
     { key: 'hr',         name: 'Radar HR',         status: 'planned', tagline: 'Karyawan, absensi, cuti, penggajian', stage: 4 },
-    { key: 'tax',        name: 'Radar Tax',        status: 'planned', tagline: 'Rekap omzet, ringkasan pajak, data SPT', stage: 4 },
+    { key: 'tax',        name: 'Radar Tax',        status: 'beta', tagline: 'Rekap omzet, ringkasan pajak, data SPT', stage: 4 },
     { key: 'sign',       name: 'Radar Sign',       status: 'planned', tagline: 'Dokumen digital dan alur persetujuan', stage: 4 },
     { key: 'erp',        name: 'Radar ERP',        status: 'planned', tagline: 'Procurement, multi-perusahaan, konsolidasi', stage: 5 }
   ];
@@ -110,10 +110,19 @@
     return (addons || []).filter(a => !a.ends_at || new Date(a.ends_at) > now);
   }
 
+  /** Paket tidak terbaca / tidak dikenal: jangan disamarkan sebagai Free. Hanya Nota dan add-on. */
+  function unknownEntitlements(rawKey, addons, now) {
+    const products = new Set(['nota']);
+    activeAddons(addons, now).filter(a => a.kind === 'product' && a.product_key).forEach(a => products.add(a.product_key));
+    return { plan_key: rawKey || null, unknown: true, downgraded: false, products: [...products], features: [],
+      limits: { users: null, branches: null, tx_per_month: null, storage_mb: null } };
+  }
+
   /** Hak lengkap sebuah organisasi: produk, fitur, batas. */
   function resolve(sub, addons, now) {
     const planKey = effectivePlanKey(sub, now);
     const plan = getPlan(planKey);
+    if (!plan) return unknownEntitlements(planKey, addons, now);
     const ad = activeAddons(addons, now);
     const products = new Set(plan.products);
     ad.filter(a => a.kind === 'product' && a.product_key).forEach(a => products.add(a.product_key));
@@ -159,6 +168,6 @@
   }
 
   return { PRODUCTS, PLANS, ROLES, PERMISSIONS, SEGMENTS, FEATURE_LABELS, GRACE_DAYS,
-    getPlan, getProduct, getRole, can, effectivePlanKey, resolve, hasProduct, hasFeature,
+    getPlan, getProduct, getRole, can, effectivePlanKey, resolve, unknownEntitlements, hasProduct, hasFeature,
     underLimit, productState, minPlanFor, daysLeft };
 });
