@@ -311,41 +311,51 @@
 
         const admin = await isMasterAdmin(u);
 
-        if (admin) {
-          // Master Admin mendapat akses baca lintas organisasi melalui
-          // policy organizations_read_member + eco.is_org_member().
-          // Jangan memanggil RPC master_admin_list_orgs karena fungsi itu
-          // tidak dibuat oleh migration proyek.
-          const rows = ok(await eco()
-            .from('organizations')
-            .select('id, name, segment')
-            .order('name', { ascending: true }));
+        // Membership aktif milik user adalah sumber daftar organisasi yang
+        // paling spesifik dan tetap tersedia untuk Master Admin. Jangan
+        // mengandalkan daftar lintas organisasi: policy RLS dapat membatasi
+        // query organizations meskipun akun memiliki role master_admin.
+        const memberships = ok(await eco()
+          .from('org_members')
+          .select('role_key, organizations(id, name, segment)')
+          .eq('user_id', u.id)
+          .eq('status', 'active')) || [];
 
-          return (rows || []).map(r => ({
-            id: r.id,
-            name: r.name,
-            segment: r.segment,
-            role: 'owner',
-            is_master_admin: true
-          }));
+        const byId = new Map();
+        memberships.filter(r => r.organizations).forEach(r => {
+          const o = r.organizations;
+          byId.set(o.id, {
+            id: o.id,
+            name: o.name,
+            segment: o.segment,
+            role: r.role_key,
+            is_master_admin: admin
+          });
+        });
+
+        // Untuk Master Admin, tambahkan organisasi lain yang memang terlihat
+        // oleh RLS. Jika query ini gagal/kosong, membership aktif di atas tetap
+        // dipakai; kegagalan query tambahan tidak boleh mengosongkan homepage.
+        if (admin) {
+          try {
+            const visible = await eco()
+              .from('organizations')
+              .select('id, name, segment')
+              .order('name', { ascending: true });
+            if (!visible.error && Array.isArray(visible.data)) {
+              visible.data.forEach(o => {
+                if (!byId.has(o.id)) byId.set(o.id, {
+                  id: o.id, name: o.name, segment: o.segment,
+                  role: 'owner', is_master_admin: true
+                });
+              });
+            }
+          } catch (_) { /* daftar membership tetap dipakai */ }
         }
 
-        const rows = ok(await eco()
-          .from('org_members')
-          .select(
-            'role_key, organizations(id, name, segment)'
-          )
-          .eq('user_id', u.id)
-          .eq('status', 'active'));
-
-        return (rows || [])
-          .filter(r => r.organizations)
-          .map(r => ({
-            id: r.organizations.id,
-            name: r.organizations.name,
-            segment: r.organizations.segment,
-            role: r.role_key
-          }));
+        return Array.from(byId.values()).sort((a, b) =>
+          String(a.name || '').localeCompare(String(b.name || ''), 'id')
+        );
       },
 
       async getOrg(id) {
