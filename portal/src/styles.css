@@ -53,6 +53,7 @@ p{margin:0}
 .app.module-mode .bottom{display:none}
 .back-home{flex:0 0 auto}
 @media(max-width:420px){.top{gap:7px}.back-home{padding:0 9px;font-size:.76rem}.orgsel{max-width:34vw;padding:7px 9px}}
+@media(max-width:420px){.app.module-mode .top .brand{display:none!important}.orgsel{flex:1 1 0;max-width:none}.iconbtn{flex:0 0 40px}}
 
 @media(min-width:900px){
   .app{grid-template-columns:var(--side-w) minmax(0,1fr)}
