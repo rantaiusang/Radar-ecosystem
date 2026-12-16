@@ -36,7 +36,7 @@
   const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k] || IC.grid}"/></svg>`;
 
   const st = { user: null, orgs: [], orgId: null, org: null, ent: null, page: 'catalog', orgLoadError: null, orgTab: 'members', catFilter: 'all',
-    overlay: null, toast: null, onbDismissed: false, notaPreview: null };
+    overlay: null, toast: null, onbDismissed: false, notaPreview: null, authMode: 'login', authBusy: false };
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
   const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
@@ -124,15 +124,23 @@
 
   function loginView() {
     const live = D.mode === 'supabase';
+    const mode = live ? st.authMode : 'login';
+    const title = mode === 'register' ? 'Buat akun RADAR' : mode === 'forgot' ? 'Atur ulang kata sandi' : 'Masuk ke RADAR';
+    const description = mode === 'register' ? 'Daftar menggunakan email aktif. Konfirmasi email mungkin diperlukan sebelum masuk.' : mode === 'forgot' ? 'Kami akan mengirim tautan pemulihan ke email Anda.' : 'Gunakan akun Radar Nota yang sama (Supabase Auth yang sama).';
+    const submit = mode === 'register' ? 'Daftar' : mode === 'forgot' ? 'Kirim tautan pemulihan' : (live ? 'Masuk' : 'Masuk ke mode demo');
     return `<div class="login"><div class="box">
       <div class="brand" style="margin-bottom:26px"><span class="logo"></span>RADAR BUSINESS ECOSYSTEM</div>
       <h1 style="font-size:2rem">One Ecosystem.<br><span class="gradtext">Every Business Operation.</span></h1>
       <p class="hero-sub">Satu akun untuk Nota, Accounting, POS, Inventory, CRM, HR, Tax, dan ERP, dari UMKM sampai korporasi.</p>
-      <form class="card stack" data-form="login" novalidate>
-        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" value="${live ? '' : 'andi@contoh.id'}" required></div>
-        ${live ? '<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="current-password" required></div>' : ''}
-        <button class="btn primary block" type="submit">${live ? 'Masuk' : 'Masuk ke mode demo'}</button>
-        ${live ? '<div class="notice info">Gunakan akun Radar Nota yang sama (Supabase Auth yang sama). Belum punya akun? Daftar lebih dulu di Radar Nota. Sesi portal terpisah dari sesi Radar Nota; Anda mungkin perlu masuk di masing-masing aplikasi.</div>' : '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>'}
+      <form class="card stack" data-form="${mode}" novalidate>
+        <h2>${title}</h2><p class="muted">${description}</p>
+        ${mode === 'register' ? '<div class="field"><label for="full-name">Nama lengkap</label><input id="full-name" class="input" type="text" autocomplete="name" minlength="2" required></div>' : ''}
+        <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" required></div>
+        ${mode !== 'forgot' ? '<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="' + (mode === 'register' ? 'new-password' : 'current-password') + '" minlength="8" required></div>' : ''}
+        <button class="btn primary block" type="submit" ${st.authBusy ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
+        ${live ? `<div class="row wrap" style="justify-content:space-between;font-size:.88rem">
+          ${mode === 'login' ? '<button class="link-btn" type="button" data-act="auth-mode" data-mode="register">Daftar akun</button><button class="link-btn" type="button" data-act="auth-mode" data-mode="forgot">Lupa password?</button>' : '<button class="link-btn" type="button" data-act="auth-mode" data-mode="login">← Kembali ke Masuk</button>'}
+        </div>` : '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>'}
         ${window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}). Portal memakai mode demo.</div>` : ''}
       </form>
       <div class="chips"><span class="badge">UMKM</span><span class="badge">Business</span><span class="badge">Corporate</span></div>
@@ -461,7 +469,8 @@
       'confirm-yes': () => { const ov = st.overlay; st.overlay = null; act(ov.run, ov.ok); },
       'search-go': () => { const it = (window.__searchItems || [])[+el.dataset.n]; st.overlay = null; if (it) it.go(); },
       signout: async () => { await D.signOut(); st.user = null; st.orgs = []; st.org = null; render(); },
-      'dev-reset': async () => { await D.devReset(); await refresh(); toast('Data demo direset'); render(); }
+      'dev-reset': async () => { await D.devReset(); await refresh(); toast('Data demo direset'); render(); },
+      'auth-mode': () => { st.authMode = ['login','register','forgot'].includes(el.dataset.mode) ? el.dataset.mode : 'login'; st.toast = null; render(); }
     }[a];
     if (h) h();
   });
@@ -490,7 +499,38 @@
       render();
       return;
     }
-    if (k === 'login') D.signIn(v('em'), v('pw')).then(async u => { st.user = u; await refresh(); go(location.hash.replace('#', '') || 'catalog'); }).catch(e => { st.toast = { msg: ERR[e.message] || e.message, err: true }; render(); });
+    if (['login','register','forgot'].includes(k)) {
+      if (st.authBusy) return;
+      const email = v('em').trim();
+      if (!email) { st.toast = { msg: 'Masukkan alamat email terlebih dahulu.', err: true }; render(); return; }
+      if (k !== 'forgot' && !v('pw')) { st.toast = { msg: 'Masukkan kata sandi.', err: true }; render(); return; }
+      if (k === 'register' && v('pw').length < 8) { st.toast = { msg: 'Kata sandi minimal 8 karakter.', err: true }; render(); return; }
+      st.authBusy = true; st.toast = null; render();
+      (async () => {
+        try {
+          if (k === 'login') {
+            const u = await D.signIn(email, v('pw'));
+            st.user = u; st.authMode = 'login'; await refresh();
+            if (st.orgLoadError) { render(); return; }
+            go(location.hash.replace('#', '') || 'catalog');
+          } else if (k === 'register') {
+            const result = await D.signUp(email, v('pw'), v('full-name').trim());
+            if (result && result.session && result.user) {
+              st.user = result.user; await refresh();
+              if (!st.orgLoadError) go('catalog'); else render();
+            } else {
+              st.authMode = 'login'; st.toast = { msg: 'Pendaftaran diterima. Periksa email untuk konfirmasi sebelum masuk.', err: false }; render();
+            }
+          } else {
+            await D.resetPassword(email);
+            st.authMode = 'login'; st.toast = { msg: 'Jika email terdaftar, tautan pemulihan akan dikirim. Periksa kotak masuk dan folder spam.', err: false }; render();
+          }
+        } catch (e) {
+          st.toast = { msg: ERR[e.message] || e.message || 'Permintaan autentikasi gagal. Coba lagi.', err: true };
+          render();
+        } finally { st.authBusy = false; if (!st.user) render(); }
+      })();
+    }
     if (k === 'add-member') act(() => D.addMember(st.orgId, v('am-e'), v('am-r')), 'Undangan ditambahkan');
     if (k === 'add-branch') act(() => D.addBranch(st.orgId, v('br')), 'Cabang ditambahkan');
     if (k === 'add-dept') act(() => D.addDepartment(st.orgId, v('dp')), 'Departemen ditambahkan');
