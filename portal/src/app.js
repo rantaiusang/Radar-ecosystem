@@ -123,7 +123,8 @@
   }
 
   function loginView() {
-    const live = D.mode === 'supabase';
+    const adapterReady = !!D && typeof D.getSession === 'function' && typeof D.signIn === 'function';
+    const live = adapterReady && D.mode === 'supabase';
     const mode = live ? st.authMode : 'login';
     const title = mode === 'register' ? 'Buat akun RADAR' : mode === 'forgot' ? 'Atur ulang kata sandi' : 'Silahkan Login';
     const description = mode === 'register' ? 'Daftar menggunakan email aktif. Konfirmasi email mungkin diperlukan sebelum masuk.' : mode === 'forgot' ? 'Kami akan mengirim tautan pemulihan ke email Anda.' : 'Masuk menggunakan akun Anda untuk mengakses seluruh layanan ';
@@ -137,11 +138,11 @@
         ${mode === 'register' ? '<div class="field"><label for="full-name">Nama lengkap</label><input id="full-name" class="input" type="text" autocomplete="name" minlength="2" required></div>' : ''}
         <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" inputmode="email" autocomplete="email" required></div>
         ${mode !== 'forgot' ? '<div class="field"><label for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="' + (mode === 'register' ? 'new-password' : 'current-password') + '" minlength="8" required></div>' : ''}
-        <button class="btn primary block" type="submit" ${st.authBusy ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
+        <button class="btn primary block" type="submit" ${st.authBusy || !adapterReady ? 'disabled' : ''}>${st.authBusy ? 'Memproses…' : submit}</button>
         ${live ? `<div class="row wrap" style="justify-content:space-between;font-size:.88rem">
           ${mode === 'login' ? '<button class="link-btn" type="button" data-act="auth-mode" data-mode="register">Daftar akun</button><button class="link-btn" type="button" data-act="auth-mode" data-mode="forgot">Lupa password?</button>' : '<button class="link-btn" type="button" data-act="auth-mode" data-mode="login">← Kembali ke Masuk</button>'}
-        </div>` : '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>'}
-        ${window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}). Portal memakai mode demo.</div>` : ''}
+        </div>` : (adapterReady ? '<div class="notice info">Mode demo: data contoh yang tersimpan di browser ini. Tidak terhubung ke Supabase, Radar Nota, maupun pembayaran.</div>' : '')}
+        ${!adapterReady ? `<div class="notice warn">Layanan login belum siap. Periksa koneksi internet dan konfigurasi Supabase, lalu muat ulang. ${window.__bootError ? esc(window.__bootError) : ''}</div>` : (window.__bootError ? `<div class="notice warn">Koneksi Supabase gagal (${esc(window.__bootError)}).</div>` : '')}
       </form>
       <div class="chips"><span class="badge">UMKM</span><span class="badge">Business</span><span class="badge">Corporate</span></div>
     </div></div>`;
@@ -551,15 +552,57 @@
   window.addEventListener('hashchange', syncRouteFromUrl);
   window.addEventListener('popstate', syncRouteFromUrl);
 
+  window.__radar = { st, E, get D() { return D; } }; // tersedia meskipun proses boot gagal
+
   (async function init() {
-    const p = location.hash.replace('#', ''); if (['dashboard', 'nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
-    if (window.RadarBoot) D = await window.RadarBoot();
-    try { st.user = await D.getSession(); } catch (e) { st.user = null; }
-    if (st.user) {
-      try { await refresh(); }
-      catch (e) { st.orgLoadError = e && e.message ? e.message : String(e); }
+    window.__radarInitState = 'starting';
+    try {
+      const p = location.hash.replace('#', '');
+      if (['dashboard', 'nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'catalog', 'org', 'billing', 'account'].includes(p)) st.page = p;
+
+      if (typeof window.RadarBoot === 'function') {
+        D = await window.RadarBoot();
+      } else {
+        D = window.RadarData || null;
+        window.__bootError = window.__bootError || 'Fungsi RadarBoot tidak ditemukan. Periksa adapter-supabase.js.';
+      }
+
+      if (!D || typeof D.getSession !== 'function') {
+        throw new Error(window.__bootError || 'Adapter data belum siap. Periksa koneksi Supabase dan pemuatan supabase-js.');
+      }
+
+      try {
+        st.user = await D.getSession();
+      } catch (e) {
+        st.user = null;
+        window.__bootError = 'Sesi belum dapat diperiksa: ' + ((e && e.message) || String(e));
+      }
+
+      if (st.user) {
+        try { await refresh(); }
+        catch (e) { st.orgLoadError = e && e.message ? e.message : String(e); }
+      }
+      window.__radarInitState = 'ready';
+    } catch (e) {
+      D = D || null;
+      st.user = null;
+      window.__radarInitState = 'degraded';
+      window.__bootError = window.__bootError || (e && e.message) || String(e) || 'Gagal memulai aplikasi.';
+    } finally {
+      try { render(); }
+      catch (e) {
+        window.__radarInitState = 'render-failed';
+        window.__radarInitError = (e && e.message) || String(e);
+        const root = document.getElementById('root');
+        if (root) {
+          root.innerHTML = '<section class="login"><div class="box card stack"><h1>Portal RADAR belum dapat dibuka</h1><p class="muted">Terjadi kesalahan saat menampilkan halaman.</p><pre id="radar-render-error" style="white-space:pre-wrap"></pre><button class="btn primary" id="radar-render-retry" type="button">Muat ulang</button></div></section>';
+          const detail = document.getElementById('radar-render-error');
+          if (detail) detail.textContent = window.__radarInitError;
+          const retry = document.getElementById('radar-render-retry');
+          if (retry) retry.addEventListener('click', () => location.reload());
+        }
+      }
+      window.__radarAppReady = true;
     }
-    render();
   })();
-  window.__radar = { st, E, D }; // untuk pengujian
 })();
