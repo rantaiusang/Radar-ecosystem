@@ -107,12 +107,8 @@ p{margin:0}
 .between{justify-content:space-between}
 .stack{display:flex;flex-direction:column;gap:10px}
 .avatar{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.85rem;background:var(--surface2);border:1px solid var(--line2)}
-.ptile{display:flex;flex-direction:row;align-items:center;gap:12px;height:100%}
-.ptile .pinfo{flex:1;min-width:0}
-.ptile .pinfo h3{font-size:1rem}
-.ptile .pinfo p{font-size:.85rem;margin-top:4px}
-.ptile .picon{flex:none}
-.ptile .pside{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.ptile{display:flex;flex-direction:column;gap:12px;height:100%}
+.ptile .tag{margin-top:auto}
 .badge.off{color:#a3aab8;border-color:#343844;background:#252832}
 .btn.detail-off{background:#252832;color:#a3aab8;border:1px solid #343844}
 .picon{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(61,217,245,.18),rgba(139,108,255,.18));border:1px solid var(--line2)}
