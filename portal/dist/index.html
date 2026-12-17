@@ -1806,6 +1806,21 @@ window.RADAR_CONFIG = Object.freeze({
   };
   const STATUS = { belum: 'Belum dibayar', sebagian: 'Dibayar sebagian', lunas: 'Lunas' };
   const METHODS = ['Tunai', 'Transfer bank', 'QRIS', 'Lainnya'];
+  // Pilihan satuan umum lintas perdagangan, jasa, logistik, dan administrasi.
+  const UNITS = [
+    'pcs', 'unit', 'buah', 'biji', 'batang', 'butir', 'pasang', 'set', 'paket',
+    'lusin', 'gross', 'kodi', 'rim', 'lembar', 'helai', 'lembar kerja',
+    'kg', 'gram', 'mg', 'ton', 'kuintal', 'ons',
+    'liter', 'ml', 'kl', 'galon', 'jerigen', 'botol', 'kaleng', 'gelas',
+    'dus', 'box', 'karton', 'pack', 'pak', 'bungkus', 'sachet', 'ikat',
+    'karung', 'sak', 'roll', 'gulungan', 'meter', 'cm', 'mm', 'km',
+    'm²', 'cm²', 'm³', 'cm³',
+    'jam', 'menit', 'hari', 'minggu', 'bulan', 'tahun',
+    'orang', 'siswa', 'peserta', 'tamu', 'pelanggan', 'kunjungan',
+    'ekor', 'koloni', 'porsi', 'cup', 'serving',
+    'kWh', 'watt', 'titik', ' proyek', 'pekerjaan', 'jasa',
+    'karakter', 'halaman', 'file', 'dokumen', 'lembar', 'lainnya'
+  ].filter((v, i, a) => v && a.indexOf(v) === i);
   const MAX_TOTAL = 999999999999999; // < 1 triliun x 1000
 
   const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -2170,24 +2185,25 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     const t = TYPES[doc.type], c = calc(doc), p = profile || {}, cust = doc.customer || {};
     const items = (doc.items || []).filter(it => !isBlankItem(it));
     const biz = `<div class="doc-biz"><strong>${esc(p.name || 'Nama usaha belum diisi')}</strong>${p.address ? `<div>${esc(p.address)}</div>` : ''}${p.phone || p.email ? `<div>${esc([p.phone, p.email].filter(Boolean).join(' · '))}</div>` : ''}</div>`;
-    const head = `<header class="doc-head">${biz}<div class="doc-title"><h2>${t.title}</h2><div class="doc-no">${esc(doc.number || 'Belum bernomor')}</div><div>Tanggal: ${fmtDate(doc.date)}</div>${doc.type === 'invoice' && doc.dueDate ? `<div>Jatuh tempo: ${fmtDate(doc.dueDate)}</div>` : ''}</div></header>`;
-    const custBlock = `<section class="doc-meta"><div><span>${doc.type === 'kuitansi' ? 'Diterima dari' : doc.type === 'tanda_terima' ? 'Diterima dari' : 'Kepada'}</span><strong>${esc(cust.name || 'Pelanggan umum')}</strong>${cust.address ? `<div>${esc(cust.address)}</div>` : ''}${cust.phone ? `<div>${esc(cust.phone)}</div>` : ''}</div>${t.hasPrice && doc.type !== 'kuitansi' ? `<div class="doc-stamp ${c.status}">${STATUS[c.status]}</div>` : ''}</section>`;
+    const head = `<header class="doc-head">${biz}<div class="doc-title"><h2>${t.title}</h2><div class="doc-no">${esc(doc.number || 'Belum bernomor')}</div><div>Tanggal terbit: ${fmtDate(doc.date)}</div>${doc.type === 'invoice' ? `<div class="doc-due"><b>Jatuh tempo:</b> ${doc.dueDate ? fmtDate(doc.dueDate) : 'Belum ditentukan'}</div>` : ''}</div></header>`;
+    const recipientLabel = doc.type === 'kuitansi' ? 'Diterima dari' : doc.type === 'tanda_terima' ? 'Diserahkan oleh' : 'Ditagihkan kepada';
+    const custBlock = `<section class="doc-meta"><div><span>${recipientLabel}</span><strong>${esc(cust.name || 'Pelanggan umum')}</strong>${cust.address ? `<div>${esc(cust.address)}</div>` : ''}${cust.phone ? `<div>${esc(cust.phone)}</div>` : ''}</div>${t.hasPrice && doc.type !== 'kuitansi' ? `<div class="doc-stamp ${c.status}">${STATUS[c.status]}</div>` : ''}</section>`;
     const rows = items.map((it, i) => t.hasPrice
-      ? `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="r">${esc(it.qty)} ${esc(it.unit || '')}</td><td class="r">${fmtRp(it.price)}</td><td class="r">${fmtRp(Math.round(num(it.qty) * toInt(it.price)))}</td></tr>`
-      : `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="r">${esc(it.qty)}</td><td>${esc(it.unit || '')}</td></tr>`).join('');
+      ? `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="r">${esc(it.qty)}</td><td>${esc(it.unit || '—')}</td><td class="r">${fmtRp(it.price)}</td><td class="r">${fmtRp(Math.round(num(it.qty) * toInt(it.price)))}</td></tr>`
+      : `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="r">${esc(it.qty)}</td><td>${esc(it.unit || '—')}</td></tr>`).join('');
     const table = t.hasPrice
-      ? `<table class="doc-items"><thead><tr><th>No</th><th>${doc.type === 'kuitansi' ? 'Rincian' : 'Barang / jasa'}</th><th class="r">Jumlah</th><th class="r">Harga</th><th class="r">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>`
-      : `<table class="doc-items"><thead><tr><th>No</th><th>Nama barang / dokumen</th><th class="r">Jumlah</th><th>Satuan</th></tr></thead><tbody>${rows}</tbody></table>`;
-    const totals = !t.hasPrice ? '' : `<table class="doc-totals"><tr><td>Subtotal</td><td class="r">${fmtRp(c.subtotal)}</td></tr>${c.discount ? `<tr><td>Diskon${doc.discount.type === 'percent' ? ' (' + num(doc.discount.value) + '%)' : ''}</td><td class="r">- ${fmtRp(c.discount)}</td></tr>` : ''}${(doc.charges || []).filter(x => num(x.amount) > 0).map(x => `<tr><td>${esc(x.label || 'Biaya tambahan')}</td><td class="r">${fmtRp(x.amount)}</td></tr>`).join('')}<tr class="grand"><td>Total</td><td class="r">${fmtRp(c.total)}</td></tr>${doc.type !== 'kuitansi' && c.status !== 'belum' ? `<tr><td>Dibayar${doc.method ? ' (' + esc(doc.method) + ')' : ''}</td><td class="r">${fmtRp(c.paid)}</td></tr>` : ''}${doc.type !== 'kuitansi' && c.balance > 0 ? `<tr class="due"><td>Sisa tagihan</td><td class="r">${fmtRp(c.balance)}</td></tr>` : ''}</table>`;
-    const sign = (a, b) => `<div class="doc-sign"><div><span>${a}</span><i></i><b>${esc(p.signer || '')}</b></div><div><span>${b}</span><i></i><b>${doc.type === 'tanda_terima' ? esc(cust.name || '') : ''}</b></div></div>`;
+      ? `<table class="doc-items"><thead><tr><th>No</th><th>${doc.type === 'kuitansi' ? 'Rincian pembayaran' : 'Barang / jasa'}</th><th class="r">Jumlah</th><th>Satuan</th><th class="r">Harga satuan</th><th class="r">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<table class="doc-items"><thead><tr><th>No</th><th>Barang / dokumen yang diterima</th><th class="r">Jumlah</th><th>Satuan</th></tr></thead><tbody>${rows}</tbody></table>`;
+    const totals = !t.hasPrice ? '' : `<table class="doc-totals"><tr><td>Subtotal</td><td class="r">${fmtRp(c.subtotal)}</td></tr>${c.discount ? `<tr><td>Diskon${doc.discount.type === 'percent' ? ' (' + num(doc.discount.value) + '%)' : ''}</td><td class="r">- ${fmtRp(c.discount)}</td></tr>` : ''}${(doc.charges || []).filter(x => num(x.amount) > 0).map(x => `<tr><td>${esc(x.label || 'Biaya tambahan')}</td><td class="r">${fmtRp(x.amount)}</td></tr>`).join('')}<tr class="grand"><td>Total tagihan</td><td class="r">${fmtRp(c.total)}</td></tr>${doc.type !== 'kuitansi' && c.status !== 'belum' ? `<tr><td>Sudah dibayar${doc.method ? ' (' + esc(doc.method) + ')' : ''}</td><td class="r">${fmtRp(c.paid)}</td></tr>` : ''}${doc.type !== 'kuitansi' && c.balance > 0 ? `<tr class="due"><td>Sisa yang harus dibayar</td><td class="r">${fmtRp(c.balance)}</td></tr>` : ''}</table>`;
+    const sign = (a, b) => `<div class="doc-sign"><div><span>${a}</span><i></i><b>${esc(p.signer || '')}</b></div><div><span>${b}</span><i></i><b>${doc.type === 'tanda_terima' || doc.type === 'kuitansi' ? esc(cust.name || '') : ''}</b></div></div>`;
     let body;
     if (doc.type === 'kuitansi') {
       const words = terbilang(c.total);
-      body = `<div class="doc-kw"><div><span>Telah terima dari</span><strong>${esc(cust.name || '')}</strong></div><div><span>Uang sejumlah</span><em>${esc(words.charAt(0).toUpperCase() + words.slice(1))}</em></div><div><span>Untuk pembayaran</span><strong>${esc(doc.forPayment || items.map(i => i.name).join(', '))}</strong></div></div>${items.length > 1 ? table : ''}${totals}<div class="doc-amount">${fmtRp(c.total)}</div>${sign('Penerima,', 'Pembayar,')}`;
+      body = `<div class="doc-kw"><div><span>Telah diterima dari</span><strong>${esc(cust.name || '')}</strong></div><div><span>Uang sejumlah</span><em>${esc(words.charAt(0).toUpperCase() + words.slice(1))}</em></div><div><span>Untuk pembayaran</span><strong>${esc(doc.forPayment || items.map(i => i.name).join(', '))}</strong></div></div>${table}${totals}<div class="doc-amount">${fmtRp(c.total)}</div><div class="doc-notes">Kuitansi ini merupakan bukti penerimaan pembayaran sesuai rincian di atas.</div>${sign('Penerima uang,', 'Pembayar,')}`;
     } else if (doc.type === 'tanda_terima') {
-      body = `${table}${sign('Penerima,', 'Pemberi,')}`;
+      body = `${table}${doc.notes ? `<div class="doc-notes"><b>Catatan / kondisi barang:</b> ${esc(doc.notes)}</div>` : ''}<div class="doc-notes">Pemberi menyatakan telah menyerahkan dan penerima menyatakan telah menerima barang/dokumen sesuai jumlah dan satuan di atas.</div>${sign('Yang menerima,', 'Yang menyerahkan,')}`;
     } else {
-      body = `${table}${totals}${doc.notes ? `<div class="doc-notes"><b>Catatan:</b> ${esc(doc.notes)}</div>` : ''}${p.bank ? `<div class="doc-notes"><b>Pembayaran:</b> ${esc(p.bank)}</div>` : ''}${sign('Hormat kami,', 'Penerima,')}`;
+      body = `${table}${totals}${doc.type === 'invoice' ? `<div class="doc-notes"><b>Ketentuan pembayaran:</b> Mohon melakukan pembayaran paling lambat ${doc.dueDate ? fmtDate(doc.dueDate) : 'sesuai kesepakatan'}.</div>` : ''}${doc.notes ? `<div class="doc-notes"><b>Catatan:</b> ${esc(doc.notes)}</div>` : ''}${p.bank ? `<div class="doc-notes"><b>Informasi pembayaran:</b> ${esc(p.bank)}</div>` : ''}${sign('Hormat kami,', 'Penerima,')}`;
     }
     return `<article class="doc">${head}${custBlock}${body}${p.footer ? `<footer class="doc-foot">${esc(p.footer)}</footer>` : ''}</article>`;
   }
@@ -2234,6 +2250,12 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
   const inp = (k, v, o) => { o = o || {}; return `<input class="input" ${o.id ? `id="${o.id}"` : ''} data-n="f" data-k="${k}" ${o.t ? `data-t="${o.t}"` : ''} ${o.list ? `list="${o.list}"` : ''} ${o.look ? 'data-lookup="1"' : ''} ${o.type ? `type="${o.type}"` : 'type="text"'} ${o.mode ? `inputmode="${o.mode}"` : ''} value="${esc(v)}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.al ? `aria-label="${esc(o.al)}"` : ''} autocomplete="off">`; };
   const sel = (k, v, opts, o) => `<select class="select" data-n="f" data-k="${k}" ${o && o.struct ? 'data-struct="1"' : ''} ${o && o.al ? `aria-label="${esc(o.al)}"` : ''}>${opts.map(([val, lab]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>`;
   const field = (label, html, id) => `<div class="field"><label ${id ? `for="${id}"` : ''}>${label}</label>${html}</div>`;
+  const unitSelect = (k, v) => {
+    const current = String(v || '');
+    const opts = UNITS.slice();
+    if (current && !opts.includes(current)) opts.unshift(current);
+    return sel(k, current, [['', 'Pilih satuan'], ...opts.map(u => [u, u])], { al: 'Satuan' });
+  };
 
   function totalsHtml(d) {
     const c = calc(d), t = TYPES[d.type]; if (!t.hasPrice) return `<div class="muted">Tanda terima tidak memuat harga.</div>`;
@@ -2243,7 +2265,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
   function formView() {
     const d = S.draft, t = TYPES[d.type], c = calc(d), D = S.data;
     const itemRows = d.items.map((it, i) => `<div class="nota-item"><div class="field" style="grid-area:n"><label class="sr" for="it-n${i}">Nama barang ${i + 1}</label>${inp(`items.${i}.name`, it.name, { id: 'it-n' + i, list: 'nota-items', look: 1, ph: 'Nama barang / jasa' })}</div>
-      <div class="field" style="grid-area:q">${inp(`items.${i}.qty`, it.qty, { t: 'dec', mode: 'decimal', al: 'Jumlah', ph: 'Jml' })}</div><div class="field" style="grid-area:u">${inp(`items.${i}.unit`, it.unit, { al: 'Satuan', ph: 'Satuan' })}</div>
+      <div class="field" style="grid-area:q">${inp(`items.${i}.qty`, it.qty, { t: 'dec', mode: 'decimal', al: 'Jumlah', ph: 'Jml' })}</div><div class="field" style="grid-area:u">${unitSelect(`items.${i}.unit`, it.unit)}</div>
       ${t.hasPrice ? `<div class="field" style="grid-area:p">${inp(`items.${i}.price`, it.price || '', { t: 'int', mode: 'numeric', al: 'Harga satuan', ph: 'Harga' })}</div><div class="nota-line mono" style="grid-area:s" data-line="${i}">${fmtRp(c.lines[i] ? c.lines[i].amount : 0)}</div>` : ''}
       <button class="btn ghost danger sm" style="grid-area:x" data-n="rm-item" data-i="${i}" aria-label="Hapus baris ${i + 1}" ${d.items.length < 2 ? 'disabled' : ''}>✕</button></div>`).join('');
     const charges = (d.charges || []).map((ch, i) => `<div class="row" style="gap:8px"><div class="field" style="flex:1">${inp(`charges.${i}.label`, ch.label, { al: 'Nama biaya', ph: 'Mis. ongkir' })}</div><div class="field" style="width:140px">${inp(`charges.${i}.amount`, ch.amount || '', { t: 'int', mode: 'numeric', al: 'Nominal biaya', ph: 'Rp' })}</div><button class="btn ghost danger sm" data-n="rm-charge" data-i="${i}" aria-label="Hapus biaya">✕</button></div>`).join('');
@@ -2316,7 +2338,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     else {
       const kind = S.setTab === 'pelanggan' ? 'customers' : 'items', list = D[kind], ed = S.edit && S.edit.kind === kind ? list.find(x => x.id === S.edit.id) : null;
       const f = kind === 'customers' ? [['name', 'Nama'], ['address', 'Alamat'], ['phone', 'Telepon']] : [['name', 'Nama barang / jasa'], ['unit', 'Satuan'], ['price', 'Harga (Rp)']];
-      body = `<form class="card stack" data-nform="${kind}" novalidate><h3>${ed ? 'Ubah' : 'Tambah'}</h3>${f.map(([k, l]) => field(l, `<input class="input" id="c-${k}" name="${k}" value="${esc(ed ? ed[k] : '')}" ${k === 'price' ? 'inputmode="numeric"' : ''} autocomplete="off">`, 'c-' + k)).join('')}<div class="row"><button class="btn primary" type="submit">${ed ? 'Simpan perubahan' : 'Tambah'}</button>${ed ? '<button class="btn ghost" type="button" data-n="cancel-edit">Batal</button>' : ''}</div></form>
+      body = `<form class="card stack" data-nform="${kind}" novalidate><h3>${ed ? 'Ubah' : 'Tambah'}</h3>${f.map(([k, l]) => field(l, k === 'unit' ? `<select class="select" id="c-unit" name="unit">${[['', 'Pilih satuan'], ...UNITS.map(u => [u, u])].map(([v, label]) => `<option value="${esc(v)}" ${String(ed ? ed[k] : '') === v ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>` : `<input class="input" id="c-${k}" name="${k}" value="${esc(ed ? ed[k] : '')}" ${k === 'price' ? 'inputmode="numeric"' : ''} autocomplete="off">`, 'c-' + k)).join('')}<div class="row"><button class="btn primary" type="submit">${ed ? 'Simpan perubahan' : 'Tambah'}</button>${ed ? '<button class="btn ghost" type="button" data-n="cancel-edit">Batal</button>' : ''}</div></form>
       <div class="card">${list.length ? `<table class="t"><tbody>${list.map(x => `<tr><td class="who"><div><b>${esc(x.name)}</b><div class="muted" style="font-size:.8rem">${kind === 'items' ? esc((x.unit || '') + ' · ' + fmtRp(x.price)) : esc([x.address, x.phone].filter(Boolean).join(' · '))}</div></div></td><td class="actions"><button class="btn sm" data-n="edit" data-kind="${kind}" data-id="${esc(x.id)}">Ubah</button> <button class="btn sm danger" data-n="del" data-kind="${kind}" data-id="${esc(x.id)}">Hapus</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty" style="border:0"><h3>Belum ada data</h3><p>${kind === 'customers' ? 'Pelanggan yang Anda tambahkan akan muncul sebagai saran saat membuat dokumen.' : 'Barang dan jasa yang Anda tambahkan mengisi harga otomatis saat membuat dokumen.'}</p></div>`}</div>${note}`;
     }
     return `${tabHtml}<div class="stack" style="gap:14px">${body}</div>`;
@@ -2461,7 +2483,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     document.addEventListener('submit', e => { const f = e.target.closest('[data-nform]'); if (f && S.ctx) { e.preventDefault(); onSubmit(f); } });
   }
 
-  return { TYPES, STATUS, calc, validateDoc, terbilang, fmtRp, fmtDate, newDoc, duplicateDoc, cleanDoc, searchDocs, filterDocs, buildReport, toCSV,
+  return { TYPES, STATUS, UNITS, calc, validateDoc, terbilang, fmtRp, fmtDate, newDoc, duplicateDoc, cleanDoc, searchDocs, filterDocs, buildReport, toCSV,
     waPhone, waText, waLink, classify, parseRpcParams, rpcArgBuilder, AUDIT_SQL, Local, DemoCloud, SupabaseCloud, renderDocument, view, mountPrint, unmountPrint, _state: S };
 });
 
