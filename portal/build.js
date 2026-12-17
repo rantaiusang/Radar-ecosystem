@@ -19,6 +19,7 @@ const MODULES = [
   ['inventory', 'src/inventory.js'],
   ['pos', 'src/pos.js'],
   ['tax', 'src/tax.js'],
+  ['pricing', 'src/billing-pricing.js'],
   ['app', 'src/app.js']
 ];
 // Mode demo hanya dimasukkan bila anon key belum diisi. Build produksi tetap tanpa adapter demo.
