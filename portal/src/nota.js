@@ -26,26 +26,48 @@
   };
   const STATUS = { belum: 'Belum dibayar', sebagian: 'Dibayar sebagian', lunas: 'Lunas' };
   const METHODS = ['Tunai', 'Transfer bank', 'QRIS', 'Lainnya'];
-  // Pilihan satuan umum lintas perdagangan, jasa, logistik, dan administrasi.
-  const UNITS = [
-    'pcs', 'unit', 'buah', 'biji', 'batang', 'butir', 'pasang', 'set', 'paket',
-    'lusin', 'gross', 'kodi', 'rim', 'lembar', 'helai', 'lembar kerja',
-    'kg', 'gram', 'mg', 'ton', 'kuintal', 'ons',
-    'liter', 'ml', 'kl', 'galon', 'jerigen', 'botol', 'kaleng', 'gelas',
-    'dus', 'box', 'karton', 'pack', 'pak', 'bungkus', 'sachet', 'ikat',
-    'karung', 'sak', 'roll', 'gulungan', 'meter', 'cm', 'mm', 'km',
-    'm²', 'cm²', 'm³', 'cm³',
-    'jam', 'menit', 'hari', 'minggu', 'bulan', 'tahun',
-    'orang', 'siswa', 'peserta', 'tamu', 'pelanggan', 'kunjungan',
-    'ekor', 'koloni', 'porsi', 'cup', 'serving',
-    'kWh', 'watt', 'titik', ' proyek', 'pekerjaan', 'jasa',
-    'karakter', 'halaman', 'file', 'dokumen', 'lembar', 'lainnya'
-  ].filter((v, i, a) => v && a.indexOf(v) === i);
+  // Pilihan satuan umum lintas perdagangan, jasa, logistik, dan administrasi (dikelompokkan agar mudah dipilih).
+  const UNIT_GROUPS = [
+    ['Jumlah', ['pcs', 'unit', 'buah', 'biji', 'butir', 'pasang', 'set', 'lusin', 'gross', 'kodi', 'ekor', 'potong', 'porsi', 'cup', 'serving', 'titik']],
+    ['Berat', ['kg', 'gram', 'mg', 'ons', 'kuintal', 'ton']],
+    ['Volume', ['liter', 'ml', 'kl', 'galon', 'jerigen', 'gelas', 'm³', 'cm³', 'meter kubik']],
+    ['Panjang dan luas', ['meter', 'cm', 'mm', 'km', 'm²', 'cm²', 'meter persegi']],
+    ['Kemasan', ['dus', 'box', 'karton', 'pak', 'pack', 'paket', 'bungkus', 'botol', 'kaleng', 'sachet', 'karung', 'sak', 'ikat']],
+    ['Lembaran dan gulungan', ['lembar', 'helai', 'rim', 'roll', 'gulung', 'gulungan', 'batang']],
+    ['Waktu', ['menit', 'jam', 'hari', 'minggu', 'bulan', 'tahun']],
+    ['Jasa dan orang', ['orang', 'tenaga kerja', 'siswa', 'peserta', 'tamu', 'pelanggan', 'kunjungan', 'layanan', 'jasa', 'pekerjaan', 'proyek']],
+    ['Lainnya', ['kWh', 'watt', 'karakter', 'halaman', 'file', 'dokumen', 'koloni', 'lainnya']]
+  ];
+  const UNITS = UNIT_GROUPS.reduce((a, g) => a.concat(g[1]), []).filter((v, i, a) => a.indexOf(v) === i);
   const MAX_TOTAL = 999999999999999; // < 1 triliun x 1000
 
   const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
   const toInt = v => Math.round(num(v));
   const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+
+  /* ---- format angka Indonesia: titik = pemisah ribuan, koma = desimal (maks. 2 digit) ---- */
+  const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  /** Teks yang diketik/ditempel -> angka. Titik dibaca ribuan bila dipisah tepat 3 digit; "1.5" / "1000.50" dibaca desimal. */
+  function parseMoney(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? Math.max(0, round2(v)) : 0;
+    const s = String(v == null ? '' : v).replace(/[^\d.,]/g, ''); if (!s) return 0;
+    const lc = s.lastIndexOf(','); let ip, fp = '';
+    if (lc >= 0) { ip = s.slice(0, lc).replace(/[.,]/g, ''); fp = s.slice(lc + 1).replace(/[.,]/g, ''); }
+    else { const parts = s.split('.'); if (parts.length === 2 && parts[1].length !== 3) { ip = parts[0]; fp = parts[1]; } else ip = parts.join(''); }
+    const n = Number((ip || '0') + (fp ? '.' + fp.slice(0, 2) : '')); return Number.isFinite(n) ? n : 0;
+  }
+  /** Teks mentah di kolom -> teks berformat (1000000 -> "1.000.000", "1000,5" -> "1.000,5"). Titik dianggap pemisah ribuan buatan sendiri. */
+  function formatMoneyText(raw) {
+    const s = String(raw == null ? '' : raw).replace(/[^\d,]/g, ''), i = s.indexOf(',');
+    let ip = (i >= 0 ? s.slice(0, i) : s).replace(/^0+(?=\d)/, '').slice(0, 15);
+    const fp = i >= 0 ? s.slice(i + 1).replace(/,/g, '').slice(0, 2) : null;
+    ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return fp === null ? ip : (ip || '0') + ',' + fp;
+  }
+  /** Angka -> teks isian berformat; 0/kosong -> '' agar placeholder tampil. */
+  function moneyToInput(n) { const v = parseMoney(n); if (!v) return ''; return formatMoneyText(String(round2(v)).replace('.', ',')); }
+  /** Tampilan harga satuan: bulat seperti biasa, desimal (koma) hanya bila memang ada pecahan. */
+  function fmtRpD(n) { n = Number(n); if (!Number.isFinite(n)) n = 0; const r = round2(n); if (Number.isInteger(r)) return fmtRp(r); const [a, b] = r.toFixed(2).split('.'); return 'Rp ' + a.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + b; }
 
   function fmtRp(n) { n = toInt(n); const neg = n < 0; const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return (neg ? '-' : '') + 'Rp ' + s; }
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -75,7 +97,7 @@
   function calc(doc) {
     doc = doc || {};
     const lines = (doc.items || []).map(it => {
-      const qty = num(it && it.qty), price = Math.max(0, toInt(it && it.price));
+      const qty = num(it && it.qty), price = Math.max(0, round2(num(it && it.price)));
       return { qty, price, amount: qty > 0 ? Math.round(qty * price) : 0 };
     });
     const subtotal = lines.reduce((s, l) => s + l.amount, 0);
@@ -131,7 +153,7 @@
   }
   function cleanDoc(doc) { // dokumen siap simpan: buang baris kosong, rapikan tipe
     const d = JSON.parse(JSON.stringify(doc));
-    d.items = d.items.filter(it => !isBlankItem(it)).map(it => ({ name: String(it.name).trim(), qty: num(it.qty), unit: String(it.unit || '').trim(), price: Math.max(0, toInt(it.price)) }));
+    d.items = d.items.filter(it => !isBlankItem(it)).map(it => ({ name: String(it.name).trim(), qty: num(it.qty), unit: String(it.unit || '').trim(), price: Math.max(0, round2(num(it.price))) }));
     d.charges = (d.charges || []).filter(c => String(c.label || '').trim() || num(c.amount)).map(c => ({ label: String(c.label || '').trim() || 'Biaya tambahan', amount: Math.max(0, toInt(c.amount)) }));
     if (d.type === 'kuitansi') d.status = 'lunas';
     if (d.type === 'tanda_terima') { d.status = 'lunas'; d.items = d.items.map(i => Object.assign(i, { price: 0 })); }
@@ -191,7 +213,7 @@
   function waText(doc, profile) {
     const t = TYPES[doc.type], c = calc(doc), p = profile || {}, cu = (doc.customer && doc.customer.name) || '';
     const lines = [`*${t.title}${doc.number ? ' ' + doc.number : ''}*`, p.name ? p.name : '', `Tanggal: ${fmtDate(doc.date)}`, cu ? `Kepada: ${cu}` : ''];
-    (doc.items || []).filter(i => String(i.name || '').trim()).slice(0, 15).forEach((i, n) => lines.push(`${n + 1}. ${i.name} x${i.qty}${t.hasPrice ? ' = ' + fmtRp(Math.round(num(i.qty) * toInt(i.price))) : ''}`));
+    (doc.items || []).filter(i => String(i.name || '').trim()).slice(0, 15).forEach((i, n) => lines.push(`${n + 1}. ${i.name} x${i.qty}${i.unit ? ' ' + i.unit : ''}${t.hasPrice ? ' = ' + fmtRp(Math.round(num(i.qty) * num(i.price))) : ''}`));
     if (t.hasPrice) { lines.push(`*Total: ${fmtRp(c.total)}*`); if (doc.type !== 'kuitansi') lines.push(`Status: ${STATUS[c.status] || ''}${c.balance > 0 ? ' (sisa ' + fmtRp(c.balance) + ')' : ''}`); }
     if (p.bank && doc.type !== 'tanda_terima' && c.balance > 0) lines.push(`Pembayaran: ${p.bank}`);
     lines.push('Terima kasih.'); return lines.filter(x => x !== '').join('\n');
@@ -409,7 +431,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     const recipientLabel = doc.type === 'kuitansi' ? 'Diterima dari' : doc.type === 'tanda_terima' ? 'Diserahkan oleh' : 'Ditagihkan kepada';
     const custBlock = `<section class="doc-meta"><div><span>${recipientLabel}</span><strong>${esc(cust.name || 'Pelanggan umum')}</strong>${cust.address ? `<div>${esc(cust.address)}</div>` : ''}${cust.phone ? `<div>${esc(cust.phone)}</div>` : ''}</div>${t.hasPrice && doc.type !== 'kuitansi' ? `<div class="doc-stamp ${c.status}">${STATUS[c.status]}</div>` : ''}</section>`;
     const rows = items.map((it, i) => t.hasPrice
-      ? `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="r">${esc(it.qty)}</td><td>${esc(it.unit || '—')}</td><td class="r">${fmtRp(it.price)}</td><td class="r">${fmtRp(Math.round(num(it.qty) * toInt(it.price)))}</td></tr>`
+      ? `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="r">${esc(it.qty)}</td><td>${esc(it.unit || '—')}</td><td class="r">${fmtRpD(it.price)}</td><td class="r">${fmtRp(Math.round(num(it.qty) * num(it.price)))}</td></tr>`
       : `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="r">${esc(it.qty)}</td><td>${esc(it.unit || '—')}</td></tr>`).join('');
     const table = t.hasPrice
       ? `<table class="doc-items"><thead><tr><th>No</th><th>${doc.type === 'kuitansi' ? 'Rincian pembayaran' : 'Barang / jasa'}</th><th class="r">Jumlah</th><th>Satuan</th><th class="r">Harga satuan</th><th class="r">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>`
@@ -467,15 +489,16 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     return `<div class="stack" style="gap:14px">${dr}<section><h2 style="margin-bottom:10px">Buat dokumen</h2><div class="grid g4">${typeCards()}</div></section>${kpi}${recent}</div>`;
   }
 
-  const inp = (k, v, o) => { o = o || {}; return `<input class="input" ${o.id ? `id="${o.id}"` : ''} data-n="f" data-k="${k}" ${o.t ? `data-t="${o.t}"` : ''} ${o.list ? `list="${o.list}"` : ''} ${o.look ? 'data-lookup="1"' : ''} ${o.type ? `type="${o.type}"` : 'type="text"'} ${o.mode ? `inputmode="${o.mode}"` : ''} value="${esc(v)}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.al ? `aria-label="${esc(o.al)}"` : ''} autocomplete="off">`; };
+  const inp = (k, v, o) => { o = o || {}; if (o.t === 'money') { v = moneyToInput(v); o.mode = 'decimal'; } return `<input class="input" ${o.id ? `id="${o.id}"` : ''} data-n="f" data-k="${k}" ${o.t ? `data-t="${o.t}"` : ''} ${o.t === 'money' ? 'data-money="1"' : ''} ${o.list ? `list="${o.list}"` : ''} ${o.look ? 'data-lookup="1"' : ''} ${o.type ? `type="${o.type}"` : 'type="text"'} ${o.mode ? `inputmode="${o.mode}"` : ''} value="${esc(v)}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.al ? `aria-label="${esc(o.al)}"` : ''} autocomplete="off">`; };
   const sel = (k, v, opts, o) => `<select class="select" data-n="f" data-k="${k}" ${o && o.struct ? 'data-struct="1"' : ''} ${o && o.al ? `aria-label="${esc(o.al)}"` : ''}>${opts.map(([val, lab]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>`;
   const field = (label, html, id) => `<div class="field"><label ${id ? `for="${id}"` : ''}>${label}</label>${html}</div>`;
-  const unitSelect = (k, v) => {
-    const current = String(v || '');
-    const opts = UNITS.slice();
-    if (current && !opts.includes(current)) opts.unshift(current);
-    return sel(k, current, [['', 'Pilih satuan'], ...opts.map(u => [u, u])], { al: 'Satuan' });
+  /** <option> satuan berkelompok. Satuan khusus dari data lama (tidak ada di daftar) tetap ditampilkan dan terpilih, tidak hilang. */
+  const unitOptions = v => {
+    const current = String(v || ''), known = UNITS.includes(current);
+    const o = u => `<option value="${esc(u)}" ${u === current ? 'selected' : ''}>${esc(u)}</option>`;
+    return `<option value="" ${current ? '' : 'selected'}>Pilih satuan</option>${current && !known ? `<optgroup label="Satuan tersimpan">${o(current)}</optgroup>` : ''}${UNIT_GROUPS.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(o).join('')}</optgroup>`).join('')}`;
   };
+  const unitSelect = (k, v) => `<select class="select" data-n="f" data-k="${k}" aria-label="Satuan">${unitOptions(v)}</select>`;
 
   function totalsHtml(d) {
     const c = calc(d), t = TYPES[d.type]; if (!t.hasPrice) return `<div class="muted">Tanda terima tidak memuat harga.</div>`;
@@ -484,13 +507,13 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
 
   function formView() {
     const d = S.draft, t = TYPES[d.type], c = calc(d), D = S.data;
-    const itemRows = d.items.map((it, i) => `<div class="nota-item"><div class="field" style="grid-area:n"><label class="sr" for="it-n${i}">Nama barang ${i + 1}</label>${inp(`items.${i}.name`, it.name, { id: 'it-n' + i, list: 'nota-items', look: 1, ph: 'Nama barang / jasa' })}</div>
+    const itemRows = d.items.map((it, i) => `<div class="nota-item${t.hasPrice ? '' : ' no-price'}"><div class="field" style="grid-area:n"><label class="sr" for="it-n${i}">Nama barang ${i + 1}</label>${inp(`items.${i}.name`, it.name, { id: 'it-n' + i, list: 'nota-items', look: 1, ph: 'Nama barang / jasa' })}</div>
       <div class="field" style="grid-area:q">${inp(`items.${i}.qty`, it.qty, { t: 'dec', mode: 'decimal', al: 'Jumlah', ph: 'Jml' })}</div><div class="field" style="grid-area:u">${unitSelect(`items.${i}.unit`, it.unit)}</div>
-      ${t.hasPrice ? `<div class="field" style="grid-area:p">${inp(`items.${i}.price`, it.price || '', { t: 'int', mode: 'numeric', al: 'Harga satuan', ph: 'Harga' })}</div><div class="nota-line mono" style="grid-area:s" data-line="${i}">${fmtRp(c.lines[i] ? c.lines[i].amount : 0)}</div>` : ''}
+      ${t.hasPrice ? `<div class="field" style="grid-area:p">${inp(`items.${i}.price`, it.price || '', { t: 'money', al: 'Harga satuan', ph: 'Harga' })}</div><div class="nota-line mono" style="grid-area:s" data-line="${i}">${fmtRp(c.lines[i] ? c.lines[i].amount : 0)}</div>` : ''}
       <button class="btn ghost danger sm" style="grid-area:x" data-n="rm-item" data-i="${i}" aria-label="Hapus baris ${i + 1}" ${d.items.length < 2 ? 'disabled' : ''}>✕</button></div>`).join('');
-    const charges = (d.charges || []).map((ch, i) => `<div class="row" style="gap:8px"><div class="field" style="flex:1">${inp(`charges.${i}.label`, ch.label, { al: 'Nama biaya', ph: 'Mis. ongkir' })}</div><div class="field" style="width:140px">${inp(`charges.${i}.amount`, ch.amount || '', { t: 'int', mode: 'numeric', al: 'Nominal biaya', ph: 'Rp' })}</div><button class="btn ghost danger sm" data-n="rm-charge" data-i="${i}" aria-label="Hapus biaya">✕</button></div>`).join('');
-    const pay = t.hasPrice && d.type !== 'kuitansi' ? `<div class="card stack"><h3>Pembayaran</h3><div class="form-row">${field('Status pembayaran', sel('status', d.status, Object.entries(STATUS), { struct: 1 }))}${d.status === 'sebagian' ? field('Jumlah dibayar (Rp)', inp('paid', d.paid || '', { t: 'int', mode: 'numeric' })) : ''}${d.status !== 'belum' ? field('Metode', sel('method', d.method, METHODS.map(m => [m, m]))) : ''}</div></div>` : '';
-    const disc = t.hasPrice ? `<div class="card stack"><h3>Diskon dan biaya tambahan</h3><div class="row" style="gap:8px"><div class="field" style="width:150px">${sel('discount.type', d.discount.type, [['amount', 'Diskon (Rp)'], ['percent', 'Diskon (%)']], { struct: 1, al: 'Jenis diskon' })}</div><div class="field" style="flex:1">${inp('discount.value', d.discount.value || '', { t: 'dec', mode: 'decimal', al: 'Nilai diskon', ph: '0' })}</div></div>${charges}<button class="btn sm" data-n="add-charge" ${(d.charges || []).length >= 5 ? 'disabled' : ''}>+ Biaya tambahan</button></div>` : '';
+    const charges = (d.charges || []).map((ch, i) => `<div class="row" style="gap:8px"><div class="field" style="flex:1">${inp(`charges.${i}.label`, ch.label, { al: 'Nama biaya', ph: 'Mis. ongkir' })}</div><div class="field" style="width:140px">${inp(`charges.${i}.amount`, ch.amount || '', { t: 'money', al: 'Nominal biaya', ph: 'Rp' })}</div><button class="btn ghost danger sm" data-n="rm-charge" data-i="${i}" aria-label="Hapus biaya">✕</button></div>`).join('');
+    const pay = t.hasPrice && d.type !== 'kuitansi' ? `<div class="card stack"><h3>Pembayaran</h3><div class="form-row">${field('Status pembayaran', sel('status', d.status, Object.entries(STATUS), { struct: 1 }))}${d.status === 'sebagian' ? field('Jumlah dibayar (Rp)', inp('paid', d.paid || '', { t: 'money' })) : ''}${d.status !== 'belum' ? field('Metode', sel('method', d.method, METHODS.map(m => [m, m]))) : ''}</div></div>` : '';
+    const disc = t.hasPrice ? `<div class="card stack"><h3>Diskon dan biaya tambahan</h3><div class="row" style="gap:8px"><div class="field" style="width:150px">${sel('discount.type', d.discount.type, [['amount', 'Diskon (Rp)'], ['percent', 'Diskon (%)']], { struct: 1, al: 'Jenis diskon' })}</div><div class="field" style="flex:1">${inp('discount.value', d.discount.value || '', d.discount.type === 'percent' ? { t: 'dec', mode: 'decimal', al: 'Nilai diskon', ph: '0' } : { t: 'money', al: 'Nilai diskon', ph: '0' })}</div></div>${charges}<button class="btn sm" data-n="add-charge" ${(d.charges || []).length >= 5 ? 'disabled' : ''}>+ Biaya tambahan</button></div>` : '';
     return `<div class="stack" style="gap:14px">
       ${S.errors.length ? `<div class="notice warn" role="alert"><b>Periksa kembali:</b><ul style="margin:6px 0 0;padding-left:18px">${S.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>` : ''}
       <div class="card stack"><div class="row between wrap"><h3>${t.label}</h3><span class="badge vio">${S.editId ? 'Mengubah ' : ''}${esc(d.number || 'Nomor terbit saat cetak / simpan')}</span></div>
@@ -558,8 +581,8 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     else {
       const kind = S.setTab === 'pelanggan' ? 'customers' : 'items', list = D[kind], ed = S.edit && S.edit.kind === kind ? list.find(x => x.id === S.edit.id) : null;
       const f = kind === 'customers' ? [['name', 'Nama'], ['address', 'Alamat'], ['phone', 'Telepon']] : [['name', 'Nama barang / jasa'], ['unit', 'Satuan'], ['price', 'Harga (Rp)']];
-      body = `<form class="card stack" data-nform="${kind}" novalidate><h3>${ed ? 'Ubah' : 'Tambah'}</h3>${f.map(([k, l]) => field(l, k === 'unit' ? `<select class="select" id="c-unit" name="unit">${[['', 'Pilih satuan'], ...UNITS.map(u => [u, u])].map(([v, label]) => `<option value="${esc(v)}" ${String(ed ? ed[k] : '') === v ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>` : `<input class="input" id="c-${k}" name="${k}" value="${esc(ed ? ed[k] : '')}" ${k === 'price' ? 'inputmode="numeric"' : ''} autocomplete="off">`, 'c-' + k)).join('')}<div class="row"><button class="btn primary" type="submit">${ed ? 'Simpan perubahan' : 'Tambah'}</button>${ed ? '<button class="btn ghost" type="button" data-n="cancel-edit">Batal</button>' : ''}</div></form>
-      <div class="card">${list.length ? `<table class="t"><tbody>${list.map(x => `<tr><td class="who"><div><b>${esc(x.name)}</b><div class="muted" style="font-size:.8rem">${kind === 'items' ? esc((x.unit || '') + ' · ' + fmtRp(x.price)) : esc([x.address, x.phone].filter(Boolean).join(' · '))}</div></div></td><td class="actions"><button class="btn sm" data-n="edit" data-kind="${kind}" data-id="${esc(x.id)}">Ubah</button> <button class="btn sm danger" data-n="del" data-kind="${kind}" data-id="${esc(x.id)}">Hapus</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty" style="border:0"><h3>Belum ada data</h3><p>${kind === 'customers' ? 'Pelanggan yang Anda tambahkan akan muncul sebagai saran saat membuat dokumen.' : 'Barang dan jasa yang Anda tambahkan mengisi harga otomatis saat membuat dokumen.'}</p></div>`}</div>${note}`;
+      body = `<form class="card stack" data-nform="${kind}" novalidate><h3>${ed ? 'Ubah' : 'Tambah'}</h3>${f.map(([k, l]) => field(l, k === 'unit' ? `<select class="select" id="c-unit" name="unit">${unitOptions(ed ? ed[k] : '')}</select>` : `<input class="input" id="c-${k}" name="${k}" value="${esc(k === 'price' ? moneyToInput(ed ? ed[k] : '') : (ed ? ed[k] : ''))}" ${k === 'price' ? 'inputmode="decimal" data-money="1"' : ''} autocomplete="off">`, 'c-' + k)).join('')}<div class="row"><button class="btn primary" type="submit">${ed ? 'Simpan perubahan' : 'Tambah'}</button>${ed ? '<button class="btn ghost" type="button" data-n="cancel-edit">Batal</button>' : ''}</div></form>
+      <div class="card">${list.length ? `<table class="t"><tbody>${list.map(x => `<tr><td class="who"><div><b>${esc(x.name)}</b><div class="muted" style="font-size:.8rem">${kind === 'items' ? esc((x.unit || '') + ' · ' + fmtRpD(x.price)) : esc([x.address, x.phone].filter(Boolean).join(' · '))}</div></div></td><td class="actions"><button class="btn sm" data-n="edit" data-kind="${kind}" data-id="${esc(x.id)}">Ubah</button> <button class="btn sm danger" data-n="del" data-kind="${kind}" data-id="${esc(x.id)}">Hapus</button></td></tr>`).join('')}</tbody></table>` : `<div class="empty" style="border:0"><h3>Belum ada data</h3><p>${kind === 'customers' ? 'Pelanggan yang Anda tambahkan akan muncul sebagai saran saat membuat dokumen.' : 'Barang dan jasa yang Anda tambahkan mengisi harga otomatis saat membuat dokumen.'}</p></div>`}</div>${note}`;
     }
     return `${tabHtml}<div class="stack" style="gap:14px">${body}</div>`;
   }
@@ -602,12 +625,35 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
   }
   function onField(el, isChange) {
     if (!S.draft) return; const t = el.dataset.t; let v = el.value;
-    if (t === 'int') v = parseInt10(v); else if (t === 'dec') v = parseDec(v);
+    if (t === 'int') v = parseInt10(v); else if (t === 'money') v = parseMoney(v); else if (t === 'dec') v = parseDec(v);
     setPath(S.draft, el.dataset.k, v); persist();
     if (isChange && el.dataset.struct) return rerender();
     if (isChange && el.dataset.lookup) return lookup(el);
     refreshTotals();
   }
+  /** Format ribuan otomatis saat mengetik; posisi kursor dijaga berdasarkan jumlah digit/koma di kirinya. */
+  const MONEY_PREV = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function liveMoney(el, ev) {
+    let raw = el.value, pos = el.selectionStart == null ? raw.length : el.selectionStart;
+    const type = (ev && ev.inputType) || '', prev = MONEY_PREV ? MONEY_PREV.get(el) : undefined;
+    if (/^insertFromPaste|^insertFromDrop/.test(type)) { raw = moneyToInputKeepComma(raw); pos = raw.length; }
+    else if (ev && ev.data === '.' && pos > 0 && raw[pos - 1] === '.') { // tombol titik diperlakukan sebagai koma desimal
+      raw = raw.slice(0, pos - 1) + (raw.replace(/\./g, '').includes(',') || raw.slice(0, pos - 1).includes(',') ? '' : ',') + raw.slice(pos); if (!raw.includes(',')) pos -= 1;
+    }
+    const sig = txt => (txt.match(/[\d,]/g) || []).length; let k = sig(raw.slice(0, pos));
+    let out = formatMoneyText(raw);
+    if (/^deleteContent/.test(type) && prev !== undefined && out === prev && k > 0 && ev) { // yang terhapus hanya titik: hapus digit di sebelahnya
+      const digits = raw.replace(/[^\d,]/g, ''), at = type === 'deleteContentForward' ? k : k - 1;
+      if (at >= 0 && at < digits.length) { out = formatMoneyText(digits.slice(0, at) + digits.slice(at + 1)); if (type !== 'deleteContentForward') k -= 1; }
+    }
+    if (out !== el.value) {
+      el.value = out; let n = 0, i = 0; if (k > 0) { for (; i < out.length; i++) { if (/[\d,]/.test(out[i])) n++; if (n >= k) { i++; break; } } } else i = 0;
+      try { el.setSelectionRange(i, i); } catch (e) { /* tipe input tidak mendukung */ }
+    }
+    if (MONEY_PREV) MONEY_PREV.set(el, out);
+  }
+  // Tempelan "1.000,50" / "1000.50" / "Rp 10.000" -> teks kanonik (koma desimal) sebelum diformat.
+  function moneyToInputKeepComma(raw) { const n = parseMoney(raw); return String(round2(n)).replace('.', ','); }
   function openWa(doc) { try { window.open(waLink(doc, S.data.profile), '_blank', 'noopener'); } catch (e) { toast('Tidak dapat membuka WhatsApp.', true); } }
   function copyText(t, ok) { const done = () => toast(ok); try { navigator.clipboard.writeText(t).then(done, () => toast('Salin otomatis gagal. Pilih teks lalu salin manual.', true)); } catch (e) { toast('Salin otomatis gagal.', true); } }
   /** Cetak: untuk dokumen tanpa nomor, minta nomor resmi dari RPC global (jika terdeteksi). Gagal -> tetap cetak tanpa nomor. */
@@ -692,17 +738,17 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     const fd = new FormData(f), g = k => String(fd.get(k) || '').trim(), kind = f.dataset.nform, org = S.ctx.orgId;
     if (kind === 'profile') { ['name', 'address', 'phone', 'email', 'signer', 'bank', 'footer'].forEach(k => { S.data.profile[k] = g(k).slice(0, 200); }); Local.save(org, S.data); return toast('Identitas usaha disimpan'); }
     if (!g('name')) return toast('Nama wajib diisi.', true);
-    const rec = kind === 'customers' ? { name: g('name'), address: g('address'), phone: g('phone') } : { name: g('name'), unit: g('unit'), price: Math.max(0, parseInt10(g('price'))) };
+    const rec = kind === 'customers' ? { name: g('name'), address: g('address'), phone: g('phone') } : { name: g('name'), unit: g('unit'), price: Math.max(0, parseMoney(g('price'))) };
     if (S.edit && S.edit.kind === kind) { const x = S.data[kind].find(i => i.id === S.edit.id); if (x) Object.assign(x, rec); S.edit = null; } else S.data[kind].push(Object.assign({ id: uid() }, rec));
     Local.save(org, S.data); rerender();
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('click', e => { const el = e.target.closest('[data-n]'); if (!el || !S.ctx || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return; onClick(el); });
-    document.addEventListener('input', e => { const el = e.target.closest('[data-n]'); if (el && S.ctx) onInput(el, false); });
-    document.addEventListener('change', e => { const el = e.target.closest('[data-n]'); if (el && S.ctx) onInput(el, true); });
+    document.addEventListener('input', e => { if (e.target.matches && e.target.matches('[data-money]')) liveMoney(e.target, e); const el = e.target.closest('[data-n]'); if (el && S.ctx) onInput(el, false); });
+    document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-money]')) { const t = e.target; t.value = moneyToInput(parseMoney(t.value)); } const el = e.target.closest('[data-n]'); if (el && S.ctx) onInput(el, true); });
     document.addEventListener('submit', e => { const f = e.target.closest('[data-nform]'); if (f && S.ctx) { e.preventDefault(); onSubmit(f); } });
   }
 
-  return { TYPES, STATUS, UNITS, calc, validateDoc, terbilang, fmtRp, fmtDate, newDoc, duplicateDoc, cleanDoc, searchDocs, filterDocs, buildReport, toCSV,
+  return { TYPES, STATUS, UNITS, UNIT_GROUPS, parseMoney, formatMoneyText, moneyToInput, fmtRpD, calc, validateDoc, terbilang, fmtRp, fmtDate, newDoc, duplicateDoc, cleanDoc, searchDocs, filterDocs, buildReport, toCSV,
     waPhone, waText, waLink, classify, parseRpcParams, rpcArgBuilder, AUDIT_SQL, Local, DemoCloud, SupabaseCloud, renderDocument, view, mountPrint, unmountPrint, _state: S };
 });
