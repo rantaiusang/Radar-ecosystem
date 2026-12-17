@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f7fa">
-<title>RADAR Ecosystem</title>
+<title>RADAR Business Ecosystem</title>
 <meta name="description" content="Satu ekosistem untuk mengelola operasional bisnis RADAR.">
 <style>
 :root{
@@ -258,6 +258,19 @@ table.t tr:last-child td{border-bottom:0}
   body.printing .doc-items tr,body.printing .doc-sign,body.printing .doc-totals{break-inside:avoid}
   body.printing .doc-stamp,body.printing .doc-items th,body.printing .doc-kw{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* Kartu paket (halaman Langganan): kolom tunggal di HP, tidak pernah berbaris */
+.plan-grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:720px){.plan-grid{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}}
+.plan-card{display:flex!important;flex-direction:column!important;align-items:stretch;gap:12px;height:100%;min-width:0;overflow:hidden}
+.plan-card>*{min-width:0;max-width:100%;margin:0}
+.plan-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.plan-price{font-size:.85rem}
+.plan-limits{margin:0;padding-left:18px;color:var(--muted);font-size:.88rem;line-height:1.6}
+.plan-chips{display:flex;flex-wrap:wrap;gap:6px}
+.plan-feats .badge{color:var(--faint);font-weight:500}
+.plan-cta{margin-top:auto;padding-top:4px}
+.plan-cta .btn{white-space:normal;text-align:center;line-height:1.25;padding-top:8px;padding-bottom:8px}
 
 .hide-d{display:inline}
 @media(min-width:900px){.top .brand{display:none!important}}
@@ -5314,12 +5327,15 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     const cards = E.PLANS.map(p => {
       // Pembayar Premium Radar Nota tidak diberi tanda "Paket saat ini" pada kartu Free.
       const cur = p.key === ent.plan_key && !(p.key === 'free' && (o.legacy_premium === true || o.legacy_premium_status === 'unknown'));
-      return `<article class="card ptile ${cur ? 'glow' : ''}"><div class="row between"><h3>${esc(p.name)}</h3>${cur ? '<span class="badge plan">Paket saat ini</span>' : ''}</div>
-        <p class="muted" style="font-size:.85rem">Harga: belum ditetapkan</p>
-        <ul class="muted" style="margin:0;padding-left:18px;font-size:.88rem"><li>${fmtN(p.max_users)} pengguna</li><li>${fmtN(p.max_branches)} cabang</li><li>${fmtN(p.max_tx_per_month)} transaksi/bulan</li><li>${fmtMB(p.storage_mb)} penyimpanan</li></ul>
-        <div class="row wrap" style="gap:6px">${p.products.map(k => `<span class="badge ${E.getProduct(k).status === 'live' ? 'live' : ''}">${esc(E.getProduct(k).name.replace('Radar ', ''))}</span>`).join('')}</div>
-        ${p.features.length ? `<div class="faint" style="font-size:.8rem">${p.features.map(f => esc(E.FEATURE_LABELS[f])).join(' · ')}</div>` : ''}
-        <div class="tag"><button class="btn sm block" data-act="plan-pick" data-plan="${p.key}" ${cur || !manage || !demo ? 'disabled' : ''} ${!manage ? 'title="Hanya Owner yang dapat mengubah langganan"' : ''}>${cur ? 'Sedang dipakai' : demo ? 'Pilih (simulasi)' : 'Pembelian belum tersedia'}</button></div></article>`;
+      const mods = p.products.map(k => `<span class="badge ${E.getProduct(k).status === 'live' ? 'live' : ''}">${esc(E.getProduct(k).name.replace('Radar ', ''))}</span>`).join('');
+      const feats = p.features.map(f => `<span class="badge">${esc(E.FEATURE_LABELS[f])}</span>`).join('');
+      return `<article class="card plan-card ${cur ? 'glow' : ''}">
+        <header class="plan-head"><h3>${esc(p.name)}</h3>${cur ? '<span class="badge plan">Paket saat ini</span>' : ''}</header>
+        <p class="muted plan-price">Harga: belum ditetapkan</p>
+        <ul class="plan-limits"><li>${fmtN(p.max_users)} pengguna</li><li>${fmtN(p.max_branches)} cabang</li><li>${fmtN(p.max_tx_per_month)} transaksi/bulan</li><li>${fmtMB(p.storage_mb)} penyimpanan</li></ul>
+        ${mods ? `<div class="plan-chips">${mods}</div>` : ''}
+        ${feats ? `<div class="plan-chips plan-feats">${feats}</div>` : ''}
+        <div class="plan-cta"><button class="btn sm block" data-act="plan-pick" data-plan="${p.key}" ${cur || !manage || !demo ? 'disabled' : ''} ${!manage ? 'title="Hanya Owner yang dapat mengubah langganan"' : ''}>${cur ? 'Sedang dipakai' : demo ? 'Pilih (simulasi)' : 'Pembelian belum tersedia'}</button></div></article>`;
     }).join('');
     return `<div class="page-head"><div><h1>Langganan</h1><p>${esc(o.name)}</p></div></div>
     <div class="stack" style="gap:14px">
@@ -5330,7 +5346,7 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
         <div class="grid g3" style="margin-top:14px"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${o.sub ? fmtDate(sub.current_period_end) : '—'}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${!o.sub ? '—' : sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(sub.source || 'tidak ada data')}</div></div></div>
         ${ent.downgraded ? '<div class="notice warn" style="margin-top:12px">Langganan tidak aktif, sehingga hak akses mengikuti paket Free.</div>' : ''}
         ${o.addons.length ? `<div class="row wrap" style="margin-top:12px;gap:6px">${o.addons.map(a => `<span class="badge vio">${a.kind === 'extra_users' ? '+' + a.qty + ' pengguna' : a.kind === 'extra_branches' ? '+' + a.qty + ' cabang' : esc(a.product_key)}</span>`).join('')}</div>` : ''}</section>
-      <h2>Bandingkan paket</h2><div class="grid g3">${cards}</div></div>`;
+      <h2>Bandingkan paket</h2><div class="plan-grid">${cards}</div></div>`;
   }
 
   function createOrgForm() {
