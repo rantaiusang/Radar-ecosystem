@@ -119,26 +119,61 @@
     // MASTER ADMIN
     // ==========================================
 
-    async function isMasterAdmin(u) {
-      if (!u || !u.id) return false;
+    // Hasil pemeriksaan role disimpan singkat per user agar satu refresh tidak mengulang query,
+    // dan HANYA hasil yang berhasil dibaca yang disimpan. Galat tidak pernah di-cache.
+    const ADMIN_TTL_MS = 60 * 1000;
+    let adminCache = null;     // { id, value, at }
+    let adminInflight = null;  // { id, promise }
 
-      try {
-        const r = await sb.from('admin_roles')
-          .select('role')
-          .eq('user_id', u.id)
-          .eq('role', 'master_admin')
-          .maybeSingle();
+    function clearAdminCache() { adminCache = null; adminInflight = null; }
 
-        if (r && r.error) return false;
-
-        return !!(
-          r &&
-          r.data &&
-          r.data.role === 'master_admin'
-        );
-      } catch (e) {
-        return false;
+    async function queryAdminRole(userId) {
+      // Satu percobaan ulang untuk galat jaringan sementara. Galat izin/skema tidak diulang.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let r;
+        try {
+          r = await sb.from('admin_roles')
+            .select('role')
+            .eq('user_id', userId)
+            .eq('role', 'master_admin')
+            .maybeSingle();
+        } catch (e) {
+          if (attempt === 0) continue;
+          return { value: false, error: (e && e.message) || String(e) };
+        }
+        if (r && r.error) {
+          const transient = /failed to fetch|networkerror|load failed|timeout/i.test(r.error.message || '');
+          if (attempt === 0 && transient) continue;
+          return { value: false, error: r.error.message || r.error.code || 'query_admin_roles_gagal' };
+        }
+        return { value: !!(r && r.data && r.data.role === 'master_admin'), error: null };
       }
+      return { value: false, error: 'query_admin_roles_gagal' };
+    }
+
+    // { value: boolean, error: string|null }
+    // error != null berarti role TIDAK DAPAT DIPERIKSA; itu berbeda dengan "bukan Master Admin".
+    async function masterAdminStatus(u) {
+      if (!u || !u.id) return { value: false, error: null };
+      if (adminCache && adminCache.id === u.id && Date.now() - adminCache.at < ADMIN_TTL_MS) {
+        return { value: adminCache.value, error: null };
+      }
+      if (adminInflight && adminInflight.id === u.id) return adminInflight.promise;
+      const id = u.id;
+      const promise = queryAdminRole(id).then(res => {
+        if (!res.error) adminCache = { id, value: res.value, at: Date.now() };
+        return res;
+      }).finally(() => { if (adminInflight && adminInflight.promise === promise) adminInflight = null; });
+      adminInflight = { id, promise };
+      return promise;
+    }
+
+    // Untuk keputusan yang menentukan jalur tulis: galat TIDAK dianggap admin (aman),
+    // tetapi dicatat ke console agar tidak diam-diam.
+    async function isMasterAdmin(u) {
+      const r = await masterAdminStatus(u);
+      if (r.error && root.console) root.console.warn('[RADAR] Role Master Admin tidak dapat diperiksa:', r.error);
+      return r.value;
     }
 
     async function enrichedUser(u) {
@@ -146,7 +181,10 @@
 
       if (!v) return null;
 
-      v.isMasterAdmin = await isMasterAdmin(u);
+      const r = await masterAdminStatus(u);
+      v.isMasterAdmin = r.value;
+      // Diisi hanya bila query admin_roles gagal, supaya UI bisa menampilkan pesan yang jelas.
+      v.masterAdminError = r.error || null;
 
       return v;
     }
@@ -334,6 +372,7 @@
         if (!sb.auth.onAuthStateChange) return;
         // setTimeout: supabase-js melarang memanggil API auth langsung di dalam callback.
         sb.auth.onAuthStateChange((event, session) => {
+          clearAdminCache();
           setTimeout(() => handler(event, session && session.user ? session.user.id : null), 0);
         });
       },
@@ -390,6 +429,7 @@
       },
 
       async signOut() {
+        clearAdminCache();
         ok(await sb.auth.signOut());
         notaClouds.clear();
       },
@@ -445,12 +485,14 @@
         // oleh RLS. Jika query ini gagal/kosong, membership aktif di atas tetap
         // dipakai; kegagalan query tambahan tidak boleh mengosongkan homepage.
         if (admin) {
+          let listError = null;
           try {
             const visible = await eco()
               .from('organizations')
               .select('id, name, segment')
               .order('name', { ascending: true });
-            if (!visible.error && Array.isArray(visible.data)) {
+            if (visible.error) listError = visible.error.message || visible.error.code || 'query_organizations_gagal';
+            else if (Array.isArray(visible.data)) {
               visible.data.forEach(o => {
                 if (!byId.has(o.id)) byId.set(o.id, {
                   id: o.id, name: o.name, segment: o.segment,
@@ -458,7 +500,12 @@
                 });
               });
             }
-          } catch (_) { /* daftar membership tetap dipakai */ }
+          } catch (e) { listError = (e && e.message) || String(e); }
+          // Membership tetap dipakai bila ada. Tetapi bila tidak ada satu pun organisasi DAN
+          // daftar lintas organisasi gagal dibaca, itu galat, bukan "belum punya organisasi".
+          if (listError && !byId.size) {
+            throw new Error('Master Admin terdeteksi, tetapi daftar organisasi tidak dapat dibaca: ' + listError);
+          }
         }
 
         return Array.from(byId.values()).sort((a, b) =>
