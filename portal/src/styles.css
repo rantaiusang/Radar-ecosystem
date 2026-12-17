@@ -262,3 +262,31 @@ table.t tr:last-child td{border-bottom:0}
 .plan-feats .badge{color:var(--faint);font-weight:500}
 .plan-cta{margin-top:auto;padding-top:4px}
 .plan-cta .btn{white-space:normal;text-align:center;line-height:1.25;padding-top:8px;padding-bottom:8px}
+
+/* ---------- Langganan: rancangan paket & harga (billing-pricing.js) ---------- */
+.pr-wrap,.pr-wrap>*{min-width:0;max-width:100%}
+.pr-card{position:relative}
+.pr-featured{border-color:rgba(139,108,255,.65)!important;box-shadow:0 0 0 1px rgba(139,108,255,.35),0 12px 40px -12px rgba(139,108,255,.45)}
+.pr-ribbon{align-self:flex-start;font-size:.72rem;font-weight:700;letter-spacing:.02em;padding:3px 10px;border-radius:99px;color:#0b0d16;background:var(--grad)}
+.pr-tag{font-size:.85rem}
+.pr-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px}
+.pr-amt{font-size:1.55rem;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
+.pr-per{color:var(--muted);font-size:.85rem}
+.pr-year{font-size:.8rem;color:var(--muted);line-height:1.45}
+.pr-year strong{color:var(--text);font-weight:600}
+.pr-planned{border-style:dashed}
+.pr-cap{font-size:.74rem;text-align:center;margin-top:6px}
+.pr-card .plan-cta .btn[disabled]{opacity:.6;cursor:not-allowed}
+.pr-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.pr-table{border-collapse:separate;border-spacing:0;width:100%;min-width:760px;font-size:.84rem}
+.pr-table th,.pr-table td{padding:9px 12px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+.pr-table thead th{position:sticky;top:0;background:#0e1019;font-weight:700}
+.pr-table tbody th[scope=row],.pr-table thead th:first-child{text-align:left;position:sticky;left:0;z-index:1;background:#0e1019;font-weight:500;white-space:normal;min-width:150px;box-shadow:1px 0 0 var(--line)}
+.pr-table .pr-group th{text-align:left;position:static;background:rgba(139,108,255,.1);color:#b8a4ff;font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;box-shadow:none}
+.pr-table .pr-col-feat{background:rgba(139,108,255,.07)}
+.pr-table tbody tr:last-child th,.pr-table tbody tr:last-child td{border-bottom:0}
+.pr-yes{color:var(--green);font-weight:700}.pr-no{color:var(--faint)}
+.pr-addon-grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:720px){.pr-addon-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.pr-addon{display:flex;flex-direction:column;gap:4px}
+.pr-addon-price{font-size:1.25rem;font-weight:700}
