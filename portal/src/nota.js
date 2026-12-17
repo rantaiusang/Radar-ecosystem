@@ -218,7 +218,27 @@
     if (p.bank && doc.type !== 'tanda_terima' && c.balance > 0) lines.push(`Pembayaran: ${p.bank}`);
     lines.push('Terima kasih.'); return lines.filter(x => x !== '').join('\n');
   }
-  function waLink(doc, profile) { const ph = waPhone(doc.customer && doc.customer.phone); return `https://wa.me/${ph}?text=${encodeURIComponent(waText(doc, profile))}`; }
+  async function shareNota(doc, profile) {
+  const text = waText(doc, profile);
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'Nota Radar',
+        text: text
+      });
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        console.error('Gagal berbagi:', err);
+      }
+    }
+  } else {
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(text)}`,
+      '_blank'
+    );
+  }
+} 
 
   /* ======================= Bagian 2: penyimpanan ======================= */
   const ls = () => { try { return root.localStorage || null; } catch (e) { return null; } };
