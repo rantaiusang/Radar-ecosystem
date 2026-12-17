@@ -37,3 +37,27 @@ test('SupabaseCloud: tidak siap sebelum init; kolom hanya dari yang dikonfirmasi
   const sb = { from: () => { const o = { select: () => o, limit: () => o, then: a => a({ data: null, error: { code: '42501', message: 'permission denied' } }) }; return o; }, rpc: async () => ({ error: { message: 'x' } }) };
   const cl = N.SupabaseCloud(sb, 'u1', {}); assert.equal(cl.ready, false); await cl.init(); assert.equal(cl.ready, false); assert.match(cl.reason, /Izin akses/);
 });
+
+test('format angka Indonesia: ribuan titik, desimal koma', () => {
+  assert.equal(N.formatMoneyText('1000'), '1.000'); assert.equal(N.formatMoneyText('10000'), '10.000'); assert.equal(N.formatMoneyText('100000'), '100.000');
+  assert.equal(N.formatMoneyText('1000000'), '1.000.000'); assert.equal(N.formatMoneyText('10000000'), '10.000.000');
+  assert.equal(N.formatMoneyText('1000,5'), '1.000,5'); assert.equal(N.formatMoneyText('10000,759'), '10.000,75'); assert.equal(N.formatMoneyText(',5'), '0,5'); assert.equal(N.formatMoneyText('007'), '7');
+});
+test('parseMoney: angka numerik dari teks berformat', () => {
+  assert.equal(N.parseMoney('1.000'), 1000); assert.equal(N.parseMoney('1.000.000'), 1000000); assert.equal(N.parseMoney('1.000,50'), 1000.5); assert.equal(N.parseMoney('10.000,75'), 10000.75);
+  assert.equal(N.parseMoney('1000.50'), 1000.5); assert.equal(N.parseMoney('Rp 10.000.000'), 10000000); assert.equal(N.parseMoney(''), 0); assert.equal(N.parseMoney(2500), 2500);
+  assert.equal(typeof N.parseMoney('1.000'), 'number');
+});
+test('harga desimal: total tetap rupiah bulat dan benar', () => {
+  const d = N.newDoc('nota', '2026-12-15'); d.items = [{ name: 'A', qty: 2, unit: 'kg', price: 1000.5 }, { name: 'B', qty: 3, unit: 'pcs', price: 1000000 }];
+  const c = N.calc(d); assert.equal(c.lines[0].amount, 2001); assert.equal(c.subtotal, 3002001); assert.equal(c.total, 3002001);
+  assert.equal(N.cleanDoc(d).items[0].price, 1000.5); assert.equal(N.fmtRpD(1000.5), 'Rp 1.000,50'); assert.equal(N.fmtRpD(15000), 'Rp 15.000');
+});
+test('satuan: daftar lengkap tanpa duplikat/spasi liar, satuan lama tetap utuh di dokumen', () => {
+  ['buah', 'pcs', 'unit', 'set', 'pasang', 'kg', 'gram', 'ton', 'kuintal', 'liter', 'ml', 'galon', 'meter', 'cm', 'mm', 'km', 'meter persegi', 'meter kubik', 'dus', 'box', 'karton', 'pak', 'paket', 'lembar', 'rim', 'gulung', 'batang', 'botol', 'kaleng', 'sachet', 'karung', 'jam', 'hari', 'minggu', 'bulan', 'tahun', 'orang', 'tenaga kerja', 'kunjungan', 'layanan', 'ekor', 'ikat', 'potong']
+    .forEach(u => assert.ok(N.UNITS.includes(u), 'satuan hilang: ' + u));
+  assert.equal(new Set(N.UNITS).size, N.UNITS.length); assert.ok(N.UNITS.every(u => u === u.trim()));
+  const d = N.newDoc('invoice', '2026-12-15'); d.items = [{ name: 'X', qty: 1, unit: 'tandan sawit', price: 1000 }];
+  assert.equal(N.cleanDoc(d).items[0].unit, 'tandan sawit'); assert.match(N.renderDocument(d, {}), /tandan sawit/);
+  d.customer.name = 'Budi'; assert.match(decodeURIComponent(N.waLink(d, {}).split('text=')[1]), /x1 tandan sawit/);
+});
