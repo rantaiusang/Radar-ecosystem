@@ -142,7 +142,7 @@
   function newDoc(type, today) {
     const t = TYPES[type] || TYPES.nota;
     const key = Object.keys(TYPES).find(k => TYPES[k] === t);
-    return { id: uid(), requestKey: newUuid(), type: key, number: '', date: today || todayISO(), dueDate: '', customer: { name: '', address: '', phone: '' },
+    return { id: uid(), requestKey: newUuid(), type: key, businessName: '', number: '', date: today || todayISO(), dueDate: '', customer: { name: '', address: '', phone: '' },
       items: [{ name: '', qty: '', unit: '', price: 0 }], discount: { type: 'amount', value: 0 }, charges: [],
       status: key === 'invoice' ? 'belum' : 'lunas', paid: 0, method: 'Tunai', notes: '', forPayment: '' };
   }
@@ -155,7 +155,7 @@
     const d = JSON.parse(JSON.stringify(doc));
     d.items = d.items.filter(it => !isBlankItem(it)).map(it => ({ name: String(it.name).trim(), qty: num(it.qty), unit: String(it.unit || '').trim(), price: Math.max(0, round2(num(it.price))) }));
     d.charges = (d.charges || []).filter(c => String(c.label || '').trim() || num(c.amount)).map(c => ({ label: String(c.label || '').trim() || 'Biaya tambahan', amount: Math.max(0, toInt(c.amount)) }));
-    delete d.legacy;
+    delete d.legacy; d.businessName = String(d.businessName || '').trim().slice(0, 200);
     if (d.type === 'kuitansi') d.status = 'lunas';
     if (d.type === 'tanda_terima') { d.status = 'lunas'; d.items = d.items.map(i => Object.assign(i, { price: 0 })); }
     d.paid = toInt(d.paid);
@@ -213,7 +213,7 @@
   function waPhone(raw) { let d = String(raw || '').replace(/[^\d]/g, ''); if (!d) return ''; if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '62' + d.slice(1); else if (d.startsWith('8')) d = '62' + d; return d; }
   function waText(doc, profile) {
     const t = TYPES[doc.type], c = calc(doc), p = profile || {}, cu = (doc.customer && doc.customer.name) || '';
-    const lines = [`*${t.title}${doc.number ? ' ' + doc.number : ''}*`, p.name ? p.name : '', `Tanggal: ${fmtDate(doc.date)}`, cu ? `Kepada: ${cu}` : ''];
+    const lines = [`*${t.title}${doc.number ? ' ' + doc.number : ''}*`, (String(doc.businessName || '').trim() || p.name || '') , `Tanggal: ${fmtDate(doc.date)}`, cu ? `Kepada: ${cu}` : ''];
     (doc.items || []).filter(i => String(i.name || '').trim()).slice(0, 15).forEach((i, n) => lines.push(`${n + 1}. ${i.name} x${i.qty}${i.unit ? ' ' + i.unit : ''}${t.hasPrice ? ' = ' + fmtRp(Math.round(num(i.qty) * num(i.price))) : ''}`));
     if (t.hasPrice) { lines.push(`*Total: ${fmtRp(c.total)}*`); if (doc.type !== 'kuitansi') lines.push(`Status: ${STATUS[c.status] || ''}${c.balance > 0 ? ' (sisa ' + fmtRp(c.balance) + ')' : ''}`); }
     if (p.bank && doc.type !== 'tanda_terima' && c.balance > 0) lines.push(`Pembayaran: ${p.bank}`);
@@ -524,8 +524,9 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
   function renderDocument(doc, profile) {
     const t = TYPES[doc.type], c = calc(doc), p = profile || {}, cust = doc.customer || {};
     const items = (doc.items || []).filter(it => !isBlankItem(it));
-    const biz = `<div class="doc-biz"><strong>${esc(p.name || 'Nama usaha belum diisi')}</strong>${p.address ? `<div>${esc(p.address)}</div>` : ''}${p.phone || p.email ? `<div>${esc([p.phone, p.email].filter(Boolean).join(' · '))}</div>` : ''}</div>`;
-    const head = `<header class="doc-head">${biz}<div class="doc-title"><h2>${t.title}</h2><div class="doc-no">${esc(doc.number || 'Belum bernomor')}</div><div>Tanggal terbit: ${fmtDate(doc.date)}</div>${doc.type === 'invoice' ? `<div class="doc-due"><b>Jatuh tempo:</b> ${doc.dueDate ? fmtDate(doc.dueDate) : 'Belum ditentukan'}</div>` : ''}</div></header>`;
+    const bizName = String(doc.businessName || '').trim() || p.name || (S.ctx && S.ctx.orgName) || 'Nama usaha belum diisi';
+    const biz = `<div class="doc-biz"><strong>${esc(bizName)}</strong>${p.address ? `<div>${esc(p.address)}</div>` : ''}${p.phone || p.email ? `<div>${esc([p.phone, p.email].filter(Boolean).join(' · '))}</div>` : ''}</div>`;
+    const head = `<header class="doc-head">${biz}<div class="doc-title"><h2>${t.title}</h2><div class="doc-no">${esc(doc.number || 'Belum bernomor')}</div><div>Tanggal terbit: ${fmtDate(doc.date)}</div>${doc.type === 'invoice' && c.status !== 'lunas' ? `<div class="doc-due"><b>Jatuh tempo:</b> ${doc.dueDate ? fmtDate(doc.dueDate) : 'Belum ditentukan'}</div>` : ''}</div></header>`;
     const recipientLabel = doc.type === 'kuitansi' ? 'Diterima dari' : doc.type === 'tanda_terima' ? 'Diserahkan oleh' : 'Ditagihkan kepada';
     const custBlock = `<section class="doc-meta"><div><span>${recipientLabel}</span><strong>${esc(cust.name || 'Pelanggan umum')}</strong>${cust.address ? `<div>${esc(cust.address)}</div>` : ''}${cust.phone ? `<div>${esc(cust.phone)}</div>` : ''}</div>${t.hasPrice && doc.type !== 'kuitansi' ? `<div class="doc-stamp ${c.status}">${STATUS[c.status]}</div>` : ''}</section>`;
     const rows = items.map((it, i) => t.hasPrice
@@ -543,7 +544,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     } else if (doc.type === 'tanda_terima') {
       body = `${table}${doc.notes ? `<div class="doc-notes"><b>Catatan / kondisi barang:</b> ${esc(doc.notes)}</div>` : ''}<div class="doc-notes">Pemberi menyatakan telah menyerahkan dan penerima menyatakan telah menerima barang/dokumen sesuai jumlah dan satuan di atas.</div>${sign('Yang menerima,', 'Yang menyerahkan,')}`;
     } else {
-      body = `${table}${totals}${doc.type === 'invoice' ? `<div class="doc-notes"><b>Ketentuan pembayaran:</b> Mohon melakukan pembayaran paling lambat ${doc.dueDate ? fmtDate(doc.dueDate) : 'sesuai kesepakatan'}.</div>` : ''}${doc.notes ? `<div class="doc-notes"><b>Catatan:</b> ${esc(doc.notes)}</div>` : ''}${p.bank ? `<div class="doc-notes"><b>Informasi pembayaran:</b> ${esc(p.bank)}</div>` : ''}${sign('Hormat kami,', 'Penerima,')}`;
+      body = `${table}${totals}${doc.type === 'invoice' && c.status !== 'lunas' ? `<div class="doc-notes"><b>Ketentuan pembayaran:</b> Mohon melakukan pembayaran paling lambat ${doc.dueDate ? fmtDate(doc.dueDate) : 'sesuai kesepakatan'}.</div>` : ''}${doc.notes ? `<div class="doc-notes"><b>Catatan:</b> ${esc(doc.notes)}</div>` : ''}${p.bank ? `<div class="doc-notes"><b>Informasi pembayaran:</b> ${esc(p.bank)}</div>` : ''}${sign('Hormat kami,', 'Penerima,')}`;
     }
     return `<article class="doc">${head}${custBlock}${body}${p.footer ? `<footer class="doc-foot">${esc(p.footer)}</footer>` : ''}</article>`;
   }
@@ -615,7 +616,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     return `<div class="stack" style="gap:14px">
       ${S.errors.length ? `<div class="notice warn" role="alert"><b>Periksa kembali:</b><ul style="margin:6px 0 0;padding-left:18px">${S.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>` : ''}
       <div class="card stack"><div class="row between wrap"><h3>${t.label}</h3><span class="badge vio">${S.editId ? 'Mengubah ' : ''}${esc(d.number || 'Nomor terbit saat cetak / simpan')}</span></div>
-        <div class="form-row">${field('Tanggal', inp('date', d.date, { id: 'f-date', type: 'date' }), 'f-date')}${d.type === 'invoice' ? field('Jatuh tempo', inp('dueDate', d.dueDate, { id: 'f-due', type: 'date' }), 'f-due') : ''}</div></div>
+        <div class="form-row">${d.type !== 'invoice' ? field('Nama / nama usaha', inp('businessName', d.businessName, { id: 'f-bn', ph: 'Nama atau nama usaha penerbit dokumen' }), 'f-bn') : ''}${field('Tanggal', inp('date', d.date, { id: 'f-date', type: 'date' }), 'f-date')}${d.type === 'invoice' ? field('Jatuh tempo', inp('dueDate', d.dueDate, { id: 'f-due', type: 'date' }), 'f-due') : ''}</div></div>
       <div class="card stack"><h3>${d.type === 'kuitansi' || d.type === 'tanda_terima' ? 'Diterima dari' : 'Pelanggan'}</h3>${field('Nama', inp('customer.name', d.customer.name, { id: 'f-cn', list: 'nota-customers', look: 2, ph: d.type === 'nota' ? 'Kosongkan untuk pelanggan umum' : 'Nama pelanggan' }), 'f-cn')}<div class="form-row">${field('Alamat', inp('customer.address', d.customer.address, { id: 'f-ca' }), 'f-ca')}${field('Telepon', inp('customer.phone', d.customer.phone, { id: 'f-cp', mode: 'tel' }), 'f-cp')}</div></div>
       <div class="card stack"><h3>${d.type === 'tanda_terima' ? 'Barang diterima' : d.type === 'kuitansi' ? 'Rincian pembayaran' : 'Barang dan jasa'}</h3>${itemRows}<button class="btn sm" data-n="add-item">+ Tambah baris</button>${d.type === 'kuitansi' ? field('Untuk pembayaran (opsional)', inp('forPayment', d.forPayment, { id: 'f-fp', ph: 'Kosongkan untuk memakai nama barang' }), 'f-fp') : ''}</div>
       ${disc}${pay}
@@ -768,14 +769,14 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
   }
   /** Draft lama (sebelum ada request_key) diberi kunci; kunci disimpan agar percobaan ulang menghasilkan nomor yang sama. */
   function ensureKey() { if (S.draft && !isUuid(S.draft.requestKey)) { S.draft.requestKey = newUuid(); persist(); } }
-  function startDraft(type) { S.editId = null; S.draft = newDoc(type); S.viewing = null; S.step = 'isi'; S.errors = []; S.sub = 'make'; persist(); rerender(); }
+  function startDraft(type) { S.editId = null; S.draft = newDoc(type); if (type !== 'invoice') S.draft.businessName = (S.data.profile && S.data.profile.name) || (S.ctx && S.ctx.orgName) || ''; S.viewing = null; S.step = 'isi'; S.errors = []; S.sub = 'make'; persist(); rerender(); }
   function checkDraft() { const e = validateDoc(S.draft); S.errors = e; return e.length === 0; }
   async function saveCloud() {
     if (S.busy) return; if (!checkDraft()) { S.step = 'isi'; return rerender(); }
     if (premium() !== true) return toast('Penyimpanan cloud khusus Premium.', true);
     const cl = cloud(); if (!cl || !cl.ready) return toast(cl && cl.reason || 'Cloud belum siap.', true);
     S.busy = true; ensureKey();
-    const meta = { businessName: (S.data.profile && S.data.profile.name) || '' };
+    const meta = { businessName: String(S.draft.businessName || '').trim() || (S.data.profile && S.data.profile.name) || (S.ctx && S.ctx.orgName) || '' };
     try {
       let saved;
       if (S.editId) { saved = await cl.update(S.editId, cleanDoc(S.draft), meta); S.history = S.history.map(x => (x.id === S.editId ? saved : x)); S.editId = null; toast('Perubahan disimpan pada nomor ' + (saved.number || '—')); }
