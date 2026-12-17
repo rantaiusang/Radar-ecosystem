@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// Menghasilkan supabase/migrations/20261214000200_eco_seed.sql dari packages/entitlements.
+// Menjaga migration seed sinkron dengan packages/entitlements.
+// Seed dasar 20261214000200 sudah diterapkan dan TIDAK diubah; perubahan katalog produk
+// ditulis ke migration lanjutan 20261217000100 (hanya eco.products).
 // Pakai:  node tools/gen-seed.js          (tulis file)
 //         node tools/gen-seed.js --check  (gagal jika file di disk tidak sama dengan hasil generate)
 const fs = require('fs');
@@ -40,12 +42,25 @@ out.push(E.ROLES.flatMap(r => r.perms.map(p => `  (${q(r.key)}, ${q(p)})`)).join
 out.push('\ncommit;\n');
 const sql = out.join('\n');
 
-const file = path.join(__dirname, '..', 'supabase', 'migrations', '20261214000200_eco_seed.sql');
+const dir = path.join(__dirname, '..', 'supabase', 'migrations');
+const base = path.join(dir, '20261214000200_eco_seed.sql');
+const followUp = path.join(dir, '20261217000100_eco_products_status.sql');
+const PRODUCTS_BLOCK = /\ninsert into eco\.products [\s\S]*?sort_order = excluded\.sort_order;\n/;
+const productsSql = [
+  '-- GENERATED oleh tools/gen-seed.js. Hanya memperbarui katalog produk (nama, tagline, status, urutan).',
+  '-- Tidak menyentuh paket, langganan, anggota, atau data transaksi.',
+  'begin;', sql.match(PRODUCTS_BLOCK)[0].trimEnd(), 'commit;', ''
+].join('\n');
+
 if (process.argv.includes('--check')) {
-  const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  if (cur !== sql) { console.error('SEED TIDAK SINKRON: jalankan node tools/gen-seed.js'); process.exit(1); }
+  const read = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
+  const rest = s => s.replace(PRODUCTS_BLOCK, '\n');
+  const bad = [];
+  if (rest(read(base)) !== rest(sql)) bad.push('paket/izin/role berbeda dari seed dasar: perlu migration baru');
+  if (read(followUp) !== productsSql) bad.push('katalog produk berbeda: jalankan node tools/gen-seed.js');
+  if (bad.length) { console.error('SEED TIDAK SINKRON: ' + bad.join('; ')); process.exit(1); }
   console.log('seed sinkron dengan packages/entitlements');
 } else {
-  fs.writeFileSync(file, sql);
-  console.log('ditulis:', file);
+  fs.writeFileSync(followUp, productsSql);
+  console.log('ditulis:', followUp);
 }
