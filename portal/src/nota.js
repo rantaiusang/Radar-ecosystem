@@ -620,7 +620,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
       <div class="card stack"><h3>${d.type === 'kuitansi' || d.type === 'tanda_terima' ? 'Diterima dari' : 'Pelanggan'}</h3>${field('Nama', inp('customer.name', d.customer.name, { id: 'f-cn', list: 'nota-customers', look: 2, ph: d.type === 'nota' ? 'Kosongkan untuk pelanggan umum' : 'Nama pelanggan' }), 'f-cn')}<div class="form-row">${field('Alamat', inp('customer.address', d.customer.address, { id: 'f-ca' }), 'f-ca')}${field('Telepon', inp('customer.phone', d.customer.phone, { id: 'f-cp', mode: 'tel' }), 'f-cp')}</div></div>
       <div class="card stack"><h3>${d.type === 'tanda_terima' ? 'Barang diterima' : d.type === 'kuitansi' ? 'Rincian pembayaran' : 'Barang dan jasa'}</h3>${itemRows}<button class="btn sm" data-n="add-item">+ Tambah baris</button>${d.type === 'kuitansi' ? field('Untuk pembayaran (opsional)', inp('forPayment', d.forPayment, { id: 'f-fp', ph: 'Kosongkan untuk memakai nama barang' }), 'f-fp') : ''}</div>
       ${disc}${pay}
-      <div class="card stack">${field('Catatan', `<textarea class="input" style="min-height:70px;padding:10px 14px" data-n="f" data-k="notes" aria-label="Catatan">${esc(d.notes)}</textarea>`)}</div>
+      <div class="card stack">${field('Catatan', `<textarea class="input" style="min-height:70px;padding:10px 14px;color:inherit;font:inherit" data-n="f" data-k="notes" aria-label="Catatan">${esc(d.notes)}</textarea>`)}</div>
       <div class="card" id="nota-totals">${totalsHtml(d)}</div>
       <datalist id="nota-items">${D.items.map(i => `<option value="${esc(i.name)}">`).join('')}</datalist><datalist id="nota-customers">${D.customers.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
       ${actionBar(d)}</div>`;
