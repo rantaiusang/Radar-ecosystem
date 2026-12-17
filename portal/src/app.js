@@ -456,12 +456,15 @@
     const cards = E.PLANS.map(p => {
       // Pembayar Premium Radar Nota tidak diberi tanda "Paket saat ini" pada kartu Free.
       const cur = p.key === ent.plan_key && !(p.key === 'free' && (o.legacy_premium === true || o.legacy_premium_status === 'unknown'));
-      return `<article class="card ptile ${cur ? 'glow' : ''}"><div class="row between"><h3>${esc(p.name)}</h3>${cur ? '<span class="badge plan">Paket saat ini</span>' : ''}</div>
-        <p class="muted" style="font-size:.85rem">Harga: belum ditetapkan</p>
-        <ul class="muted" style="margin:0;padding-left:18px;font-size:.88rem"><li>${fmtN(p.max_users)} pengguna</li><li>${fmtN(p.max_branches)} cabang</li><li>${fmtN(p.max_tx_per_month)} transaksi/bulan</li><li>${fmtMB(p.storage_mb)} penyimpanan</li></ul>
-        <div class="row wrap" style="gap:6px">${p.products.map(k => `<span class="badge ${E.getProduct(k).status === 'live' ? 'live' : ''}">${esc(E.getProduct(k).name.replace('Radar ', ''))}</span>`).join('')}</div>
-        ${p.features.length ? `<div class="faint" style="font-size:.8rem">${p.features.map(f => esc(E.FEATURE_LABELS[f])).join(' · ')}</div>` : ''}
-        <div class="tag"><button class="btn sm block" data-act="plan-pick" data-plan="${p.key}" ${cur || !manage || !demo ? 'disabled' : ''} ${!manage ? 'title="Hanya Owner yang dapat mengubah langganan"' : ''}>${cur ? 'Sedang dipakai' : demo ? 'Pilih (simulasi)' : 'Pembelian belum tersedia'}</button></div></article>`;
+      const mods = p.products.map(k => `<span class="badge ${E.getProduct(k).status === 'live' ? 'live' : ''}">${esc(E.getProduct(k).name.replace('Radar ', ''))}</span>`).join('');
+      const feats = p.features.map(f => `<span class="badge">${esc(E.FEATURE_LABELS[f])}</span>`).join('');
+      return `<article class="card plan-card ${cur ? 'glow' : ''}">
+        <header class="plan-head"><h3>${esc(p.name)}</h3>${cur ? '<span class="badge plan">Paket saat ini</span>' : ''}</header>
+        <p class="muted plan-price">Harga: belum ditetapkan</p>
+        <ul class="plan-limits"><li>${fmtN(p.max_users)} pengguna</li><li>${fmtN(p.max_branches)} cabang</li><li>${fmtN(p.max_tx_per_month)} transaksi/bulan</li><li>${fmtMB(p.storage_mb)} penyimpanan</li></ul>
+        ${mods ? `<div class="plan-chips">${mods}</div>` : ''}
+        ${feats ? `<div class="plan-chips plan-feats">${feats}</div>` : ''}
+        <div class="plan-cta"><button class="btn sm block" data-act="plan-pick" data-plan="${p.key}" ${cur || !manage || !demo ? 'disabled' : ''} ${!manage ? 'title="Hanya Owner yang dapat mengubah langganan"' : ''}>${cur ? 'Sedang dipakai' : demo ? 'Pilih (simulasi)' : 'Pembelian belum tersedia'}</button></div></article>`;
     }).join('');
     return `<div class="page-head"><div><h1>Langganan</h1><p>${esc(o.name)}</p></div></div>
     <div class="stack" style="gap:14px">
@@ -472,7 +475,7 @@
         <div class="grid g3" style="margin-top:14px"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${o.sub ? fmtDate(sub.current_period_end) : '—'}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${!o.sub ? '—' : sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(sub.source || 'tidak ada data')}</div></div></div>
         ${ent.downgraded ? '<div class="notice warn" style="margin-top:12px">Langganan tidak aktif, sehingga hak akses mengikuti paket Free.</div>' : ''}
         ${o.addons.length ? `<div class="row wrap" style="margin-top:12px;gap:6px">${o.addons.map(a => `<span class="badge vio">${a.kind === 'extra_users' ? '+' + a.qty + ' pengguna' : a.kind === 'extra_branches' ? '+' + a.qty + ' cabang' : esc(a.product_key)}</span>`).join('')}</div>` : ''}</section>
-      <h2>Bandingkan paket</h2><div class="grid g3">${cards}</div></div>`;
+      <h2>Bandingkan paket</h2><div class="plan-grid">${cards}</div></div>`;
   }
 
   function createOrgForm() {
