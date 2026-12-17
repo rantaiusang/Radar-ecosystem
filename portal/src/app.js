@@ -40,7 +40,12 @@
     overlay: null, toast: null, onbDismissed: false, notaPreview: null, authMode: 'login', authBusy: false };
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
-  const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
+  const can = p => {
+    if (!st.org) return false;
+    // Master Admin: akses lintas role organisasi. Perubahan paket pelanggan tetap tidak dilakukan dari portal.
+    if (st.user && st.user.isMasterAdmin) return p !== 'billing.manage';
+    return E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
+  };
 
   /* ---------- Master Admin ----------
      Identitas berasal dari adapter (public.admin_roles lewat RLS, berdasarkan auth.uid()), bukan dari email/localStorage.
@@ -52,6 +57,9 @@
     if (isMasterAdmin() && p) return p.status === 'planned' ? 'planned' : 'available';
     return E.productState(st.ent, key);
   };
+  // Master Admin melewati batas fitur dan kuota paket (tampilan). Penegakan sebenarnya tetap di server (RLS).
+  const hasFeature = key => isMasterAdmin() || E.hasFeature(st.ent, key);
+  const planLimit = key => isMasterAdmin() ? null : st.ent.limits[key];
   const orgRoleLabel = o => isMasterAdmin() ? 'Master Admin' : roleName(o && o.role);
 
   /* ---------- label paket: satu sumber untuk semua halaman ---------- */
@@ -125,7 +133,7 @@
     else if (ent.downgraded) n.push({ lvl: 'bad', t: 'Langganan tidak aktif', d: `Hak akses diturunkan ke paket Free karena langganan ${planNameOf(sub.plan_key)} berstatus ${statusText().toLowerCase()}.` });
     else if (sub.status === 'past_due') n.push({ lvl: 'warn', t: 'Pembayaran tertunda', d: `Masa tenggang ${E.GRACE_DAYS} hari berjalan. Selesaikan pembayaran agar paket tidak turun ke Free.` });
     else if (left !== null && left <= 14 && left >= 0) n.push({ lvl: 'warn', t: sub.status === 'trialing' ? 'Masa uji coba segera berakhir' : 'Langganan segera berakhir', d: `Berakhir ${left === 0 ? 'hari ini' : 'dalam ' + left + ' hari'} (${fmtDate(sub.current_period_end)}).` });
-    const lim = ent.limits.users;
+    const lim = planLimit('users');
     if (lim !== null && usedUsers() / lim >= .8) n.push({ lvl: 'warn', t: usedUsers() >= lim ? 'Batas pengguna tercapai' : 'Batas pengguna hampir tercapai', d: `${usedUsers()} dari ${lim} pengguna terpakai.` });
     const inv = o.members.filter(m => m.status === 'invited').length;
     if (inv) n.push({ lvl: 'info', t: `${inv} undangan belum diterima`, d: 'Anggota akan aktif setelah menerima undangan.' });
@@ -263,9 +271,9 @@
     const o = st.org, ent = st.ent, sub = o.sub || {}, left = E.daysLeft(o.sub);
     const mine = E.PRODUCTS.filter(p => productState(p.key) !== 'locked');
     const avail = mine.filter(p => p.status !== 'planned').length;
-    const meters = [['Pengguna', usedUsers(), ent.limits.users, fmtN],
-      ['Transaksi bulan ini', o.usage.tx, ent.limits.tx_per_month, fmtN], ['Penyimpanan', o.usage.storage_mb, ent.limits.storage_mb, fmtMB]];
-    if (E.hasFeature(ent, 'multi_branch')) meters.push(['Cabang', Math.max(o.branches.length, 0), ent.limits.branches, fmtN]);
+    const meters = [['Pengguna', usedUsers(), planLimit('users'), fmtN],
+      ['Transaksi bulan ini', o.usage.tx, planLimit('tx_per_month'), fmtN], ['Penyimpanan', o.usage.storage_mb, planLimit('storage_mb'), fmtMB]];
+    if (hasFeature('multi_branch')) meters.push(['Cabang', Math.max(o.branches.length, 0), planLimit('branches'), fmtN]);
     const meterHtml = meters.map(([l, u, lim, f]) => {
       // Produksi belum menghitung transaksi dan penyimpanan: jangan tampilkan angka 0 seolah hasil hitung.
       if (D.mode !== 'mock' && (l === 'Transaksi bulan ini' || l === 'Penyimpanan')) return `<div class="row between"><span>${l}</span><span class="muted">Belum dihitung</span></div>`;
@@ -274,7 +282,7 @@
     const onb = [['Buat organisasi', true], ['Undang anggota tim', o.members.length > 1], ['Pilih produk yang Anda minati', o.waitlist.length > 0]];
     const onbHtml = !st.onbDismissed && onb.some(x => !x[1]) ? `<section class="card glow"><div class="row between"><h2>Mulai dengan 3 langkah</h2><button class="btn ghost sm" data-act="dismiss-onb">Sembunyikan</button></div><div class="stack" style="margin-top:12px">${onb.map(([t, d]) => `<div class="check ${d ? 'done' : ''}"><i>${d ? '✓' : ''}</i><span>${t}</span></div>`).join('')}</div>
       <div class="row wrap" style="margin-top:14px"><button class="btn sm" data-act="nav" data-page="org">${isUmkm() ? 'Kelola tim' : 'Kelola organisasi'}</button><button class="btn sm" data-act="nav" data-page="catalog">Lihat produk</button></div></section>` : '';
-    const audit = (E.hasFeature(ent, 'audit_log') && can('audit.read')) ? `<section class="card"><h2>Aktivitas terbaru</h2>${o.audit.length ? `<div class="stack" style="margin-top:10px">${o.audit.slice(0, 5).map(a => `<div class="row between" style="font-size:.88rem"><span>${esc(a.actor)} · <span class="mono">${esc(a.action)}</span></span><span class="faint">${fmtDate(a.at)}</span></div>`).join('')}</div>` : '<p class="muted" style="margin-top:8px">Belum ada aktivitas tercatat. Tambah anggota atau ubah role untuk melihatnya di sini.</p>'}</section>` : '';
+    const audit = (hasFeature('audit_log') && can('audit.read')) ? `<section class="card"><h2>Aktivitas terbaru</h2>${o.audit.length ? `<div class="stack" style="margin-top:10px">${o.audit.slice(0, 5).map(a => `<div class="row between" style="font-size:.88rem"><span>${esc(a.actor)} · <span class="mono">${esc(a.action)}</span></span><span class="faint">${fmtDate(a.at)}</span></div>`).join('')}</div>` : '<p class="muted" style="margin-top:8px">Belum ada aktivitas tercatat. Tambah anggota atau ubah role untuk melihatnya di sini.</p>'}</section>` : '';
     return `<div class="page-head"><div><h1>Halo, ${esc(st.user.name.split(' ')[0])}</h1><p>${esc(o.name)} <span class="badge vio">${E.SEGMENTS[o.segment]}</span> <span class="badge">Anda: ${esc(orgRoleLabel(o))}</span></p></div></div>
     <div class="stack" style="gap:14px">
     ${ent.unknown ? '<div class="notice warn">Status paket organisasi belum dapat dibaca. Ini bukan berarti paket Anda Free. <a href="#billing">Lihat langganan</a></div>' : ''}
@@ -284,7 +292,7 @@
       <div class="card kpi"><div class="label">Paket</div><div class="value gradtext">${esc(planLabel())}</div><div class="sub">Langganan: ${esc(statusText())}${premiumLine() ? '<br>' + esc(premiumLine()) : ''}</div></div>
       <div class="card kpi"><div class="label">Masa aktif</div><div class="value">${!o.sub ? '—' : left === null ? '∞' : Math.max(left, 0) + ' hari'}</div><div class="sub">${!o.sub ? 'Belum dapat dibaca' : sub.current_period_end ? 'sampai ' + fmtDate(sub.current_period_end) : 'Tanpa tanggal berakhir'}</div></div>
       <div class="card kpi"><div class="label">Produk siap pakai</div><div class="value">${avail}<span class="muted" style="font-size:1rem"> / ${E.PRODUCTS.length}</span></div><div class="sub">${mine.length - avail} dalam paket Anda sedang dikembangkan</div></div>
-      <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${ent.unknown ? 'belum terbaca' : fmtN(ent.limits.users)}</div></div>
+      <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${isMasterAdmin() ? 'tanpa batas' : ent.unknown ? 'belum terbaca' : fmtN(ent.limits.users)}</div></div>
     </div>
     <section><div class="row between" style="margin-bottom:10px"><h2>${isMasterAdmin() ? 'Seluruh produk RADAR' : 'Produk dalam paket Anda'}</h2><button class="btn ghost sm" data-act="nav" data-page="catalog">Semua produk</button></div>
       <div class="grid g3">${mine.map(p => productTile(p, { hideAccess: true })).join('')}</div></section>
@@ -386,7 +394,7 @@
     if (!N) return '<section class="card notice warn">Modul Radar Nota belum termuat. Muat ulang portal.</section>';
     const cloud = D.mode === 'supabase' ? D.notaCloud(st.user.id, st.orgId) : N.DemoCloud(st.orgId);
     return N.view({ orgId: st.orgId, orgName: st.org.name, userId: st.user.id, mode: D.mode,
-      premium: D.mode === 'mock' ? true : st.org.legacy_premium,
+      premium: isMasterAdmin() ? true : (D.mode === 'mock' ? true : st.org.legacy_premium),
       premiumInfo: { status: st.org.legacy_premium, source: D.mode === 'mock' ? 'demo' : 'subscriptions' },
       cloud, rerender: render, toast });
   }
@@ -402,8 +410,8 @@
   }
 
   function membersTab() {
-    const o = st.org, ent = st.ent, lim = ent.limits.users, manage = can('members.manage'), rolesOk = can('roles.manage');
-    const isOwner = o.role === 'owner';
+    const o = st.org, ent = st.ent, lim = planLimit('users'), manage = can('members.manage'), rolesOk = can('roles.manage');
+    const isOwner = isMasterAdmin() || o.role === 'owner';
     const roleOpts = sel => E.ROLES.filter(r => r.key !== 'owner' || isOwner || sel === 'owner').map(r => `<option value="${r.key}" ${r.key === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
     const full = lim !== null && usedUsers() >= lim;
     const form = manage ? `<form class="card" data-form="add-member" novalidate><h3 style="margin-bottom:10px">Tambah anggota</h3>
@@ -429,8 +437,8 @@
   }
 
   function structureTab() {
-    const o = st.org, ent = st.ent, multi = E.hasFeature(ent, 'multi_branch'), manage = can('org.manage');
-    const lim = ent.limits.branches, full = lim !== null && o.branches.length >= lim;
+    const o = st.org, ent = st.ent, multi = hasFeature('multi_branch'), manage = can('org.manage');
+    const lim = planLimit('branches'), full = lim !== null && o.branches.length >= lim;
     const list = (arr, kind) => arr.length ? `<div class="stack" style="margin-top:10px">${arr.map(x => `<div class="row between"><span>${esc(x.name)}</span>${manage ? `<button class="btn ghost danger sm" data-act="rm-struct" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="Hapus ${esc(x.name)}">Hapus</button>` : ''}</div>`).join('')}</div>` : '';
     const branchCard = !multi ? `<div class="empty"><div class="picon">${icon('org')}</div><h3>Multi-cabang belum tersedia di paket ${esc(planLabel())}</h3><p>Fitur ini tersedia mulai paket ${esc(E.getPlan(E.minPlanFor({ feature: 'multi_branch' })).name)}.</p><p style="margin-top:12px"><button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button></p></div>`
       : `<div class="card"><div class="row between"><h3>Cabang</h3><span class="mono muted">${o.branches.length} / ${lim === null ? '∞' : lim}</span></div>${list(o.branches, 'branch') || '<p class="muted" style="margin-top:8px">Belum ada cabang.</p>'}
