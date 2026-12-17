@@ -2049,19 +2049,20 @@ window.RADAR_CONFIG = Object.freeze({
   function newDoc(type, today) {
     const t = TYPES[type] || TYPES.nota;
     const key = Object.keys(TYPES).find(k => TYPES[k] === t);
-    return { id: uid(), type: key, number: '', date: today || todayISO(), dueDate: '', customer: { name: '', address: '', phone: '' },
+    return { id: uid(), requestKey: newUuid(), type: key, number: '', date: today || todayISO(), dueDate: '', customer: { name: '', address: '', phone: '' },
       items: [{ name: '', qty: '', unit: '', price: 0 }], discount: { type: 'amount', value: 0 }, charges: [],
       status: key === 'invoice' ? 'belum' : 'lunas', paid: 0, method: 'Tunai', notes: '', forPayment: '' };
   }
   /** Salinan untuk dokumen baru: tanpa nomor, tanggal hari ini. */
   function duplicateDoc(doc, today) {
     const d = JSON.parse(JSON.stringify(doc));
-    return Object.assign(d, { id: uid(), number: '', savedId: undefined, createdAt: undefined, date: today || todayISO() });
+    return Object.assign(d, { id: uid(), requestKey: newUuid(), number: '', savedId: undefined, createdAt: undefined, date: today || todayISO() });
   }
   function cleanDoc(doc) { // dokumen siap simpan: buang baris kosong, rapikan tipe
     const d = JSON.parse(JSON.stringify(doc));
     d.items = d.items.filter(it => !isBlankItem(it)).map(it => ({ name: String(it.name).trim(), qty: num(it.qty), unit: String(it.unit || '').trim(), price: Math.max(0, round2(num(it.price))) }));
     d.charges = (d.charges || []).filter(c => String(c.label || '').trim() || num(c.amount)).map(c => ({ label: String(c.label || '').trim() || 'Biaya tambahan', amount: Math.max(0, toInt(c.amount)) }));
+    delete d.legacy;
     if (d.type === 'kuitansi') d.status = 'lunas';
     if (d.type === 'tanda_terima') { d.status = 'lunas'; d.items = d.items.map(i => Object.assign(i, { price: 0 })); }
     d.paid = toInt(d.paid);
@@ -2152,14 +2153,20 @@ window.RADAR_CONFIG = Object.freeze({
   }
 
   const MAP_KEYS = ['owner', 'docNo', 'docType', 'total', 'payload'];
-  /** Kandidat nama kolom. Hanya nama yang DIKONFIRMASI ada oleh server (SELECT berhasil) yang dipakai. */
+  /**
+   * Kandidat nama kolom per peran. Nama pada skema radar_transactions yang sudah ada diletakkan PERTAMA.
+   * Hanya nama yang DIKONFIRMASI ada oleh server (SELECT berhasil) yang dipakai; kolom opsional yang tidak ada dilewati.
+   */
   const COL_CANDIDATES = {
     owner: ['user_id', 'owner_id', 'created_by', 'uid', 'profile_id'],
     docNo: ['document_number', 'doc_number', 'doc_no', 'document_no', 'nomor_dokumen', 'no_dokumen', 'nomor', 'number', 'invoice_number'],
     docType: ['document_type', 'doc_type', 'type', 'jenis_dokumen', 'jenis', 'kind'],
-    total: ['total', 'total_amount', 'grand_total', 'amount', 'nominal', 'total_harga'],
-    payload: ['payload', 'data', 'document', 'doc', 'content', 'details', 'metadata', 'meta'],
-    createdAt: ['created_at', 'inserted_at', 'created']
+    total: ['grand_total', 'total', 'total_amount', 'amount', 'nominal', 'total_harga'],
+    payload: ['document_data', 'payload', 'data', 'document', 'doc', 'content', 'details', 'metadata', 'meta'],
+    createdAt: ['created_at', 'inserted_at', 'created'],
+    businessName: ['business_name'], customerName: ['customer_name'], txDate: ['transaction_date'], dueDate: ['due_date'],
+    items: ['items'], subtotal: ['subtotal'], discount: ['discount'], additionalFee: ['additional_fee'], amountPaid: ['amount_paid'],
+    notes: ['notes'], paymentStatus: ['payment_status'], documentStatus: ['document_status']
   };
   const SUB_STATUS = ['status', 'subscription_status', 'plan_status', 'state'];
   const SUB_END = ['current_period_end', 'expires_at', 'expired_at', 'end_date', 'ends_at', 'valid_until', 'premium_until', 'period_end', 'end_at'];
@@ -2172,11 +2179,32 @@ window.RADAR_CONFIG = Object.freeze({
     if (code === 'PGRST301' || /jwt/i.test(m)) return 'sesi';
     if (code === '42703' || code === 'PGRST204' || /column .*does not exist/i.test(m)) return 'struktur-kolom';
     if (code === '42P01' || code === 'PGRST205' || /relation .*does not exist|could not find the table/i.test(m)) return 'struktur-tabel';
+    if (/row-level security/i.test(m)) return 'rls'; // Postgres memakai kode 42501 juga untuk pelanggaran RLS: periksa teksnya lebih dulu
     if (code === '42501' || /permission denied/i.test(m)) return 'izin';
-    if (/row-level security/i.test(m)) return 'rls';
     return 'lainnya';
   }
   const KAT = { koneksi: 'Koneksi', sesi: 'Sesi login', 'struktur-kolom': 'Struktur (kolom)', 'struktur-tabel': 'Struktur (tabel)', izin: 'Izin akses', rls: 'Kebijakan RLS', lainnya: 'Lainnya' };
+  /** Teks galat apa adanya dari Supabase (pesan, kode, detail, petunjuk) + kategori penyebab. Tidak disamarkan. */
+  function fmtErr(e) {
+    if (!e) return '';
+    let s = String(e.message || e);
+    if (e.code) s += ` [kode ${e.code}]`;
+    if (e.details) s += ` — ${e.details}`;
+    if (e.hint) s += ` — petunjuk: ${e.hint}`;
+    const k = e.kat || (e.code || e.message ? classify(e) : null);
+    if (k && k !== 'lainnya') s += ` (penyebab: ${KAT[k]})`;
+    return s;
+  }
+  /** UUID v4 untuk request_key RPC nomor dokumen (idempoten: kunci sama => nomor sama). */
+  function newUuid() {
+    try { if (root.crypto && root.crypto.randomUUID) return root.crypto.randomUUID(); } catch (e) { /* lanjut ke cadangan */ }
+    const b = new Uint8Array(16);
+    try { root.crypto.getRandomValues(b); } catch (e) { for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256); }
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  const isUuid = s => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s || ''));
 
   /** Mengurai hint galat PostgREST PGRST202 ("Perhaps you meant to call the function public.fn(a, b)") menjadi daftar parameter. */
   function parseRpcParams(err, fn) {
@@ -2191,39 +2219,85 @@ window.RADAR_CONFIG = Object.freeze({
   /** Memetakan nama parameter RPC ke nilai dari dokumen. Parameter yang tidak dikenali -> null (cloud tidak siap, tidak ditebak). */
   function rpcArgBuilder(params, ctx) {
     const rules = [[/(^|_)(type|jenis|kind)(_|$)/, d => (ctx.typeValues && ctx.typeValues[d.type]) || d.type], [/prefix/, d => TYPES[d.type].prefix],
+      [/(request|idempot)/, d => d.requestKey || newUuid()],
       [/(user|uid|owner)/, () => ctx.userId], [/org/, () => ctx.orgId], [/(year|tahun)/, d => Number(String(d.date || todayISO()).slice(0, 4))], [/(date|tanggal)/, d => d.date || todayISO()]];
     const unknown = [], fns = params.map(p => { const r = rules.find(x => x[0].test(p.toLowerCase())); if (!r) unknown.push(p); return [p, r && r[1]]; });
     return { unknown, build: doc => { const o = {}; fns.forEach(([p, f]) => { if (f) o[p] = f(doc); }); return o; } };
   }
 
+  /* ---- membaca baris radar_transactions menjadi dokumen UI (termasuk nota lama tanpa document_data) ---- */
+  const pick = (o, ks) => { for (const k of ks) if (o && o[k] != null && o[k] !== '') return o[k]; return undefined; };
+  const jsonOf = v => { if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return null; } } return v; };
+  function typeFromValue(v, reverse) {
+    const s = String(v == null ? '' : v).trim(); if (TYPES[s]) return s; if (reverse && reverse[s]) return reverse[s];
+    const l = s.toLowerCase(), u = l.replace(/[\s-]+/g, '_'); if (TYPES[u]) return u;
+    if (l === 'kwitansi') return 'kuitansi';
+    const k = Object.keys(TYPES).find(x => [TYPES[x].label, TYPES[x].short, TYPES[x].prefix].some(t => t.toLowerCase() === l));
+    return k || 'nota';
+  }
+  function legacyItems(raw) {
+    return (Array.isArray(jsonOf(raw)) ? jsonOf(raw) : []).filter(x => x && typeof x === 'object').map(it => {
+      const q = pick(it, ['qty', 'quantity', 'jumlah']);
+      return { name: String(pick(it, ['name', 'nama', 'item', 'description', 'deskripsi', 'product']) || ''), qty: q === undefined ? 1 : num(q), unit: String(pick(it, ['unit', 'satuan']) || ''), price: Math.max(0, round2(num(pick(it, ['price', 'harga', 'unit_price', 'harga_satuan'])))) };
+    }).filter(it => it.name || it.price);
+  }
+  /** Dokumen dari kolom-kolom biasa. Dipakai untuk nota lama (document_data kosong / bentuk lain) dan melengkapi field yang hilang. */
+  function docFromColumns(r, c, reverse) {
+    const g = role => (c[role] ? r[c[role]] : undefined);
+    const type = typeFromValue(g('docType'), reverse), total = num(g('total')), paid = num(g('amountPaid')), ps = String(g('paymentStatus') || '');
+    let status = /lunas|paid|settled/i.test(ps) && !/unpaid|belum/i.test(ps) ? 'lunas' : /sebagian|partial/i.test(ps) ? 'sebagian' : /belum|unpaid|pending/i.test(ps) ? 'belum' : (total > 0 && paid >= total ? 'lunas' : paid > 0 ? 'sebagian' : 'belum');
+    if (type === 'kuitansi' || type === 'tanda_terima') status = 'lunas';
+    let items = legacyItems(g('items')), discount = { type: 'amount', value: Math.max(0, num(g('discount'))) };
+    let charges = num(g('additionalFee')) > 0 ? [{ label: 'Biaya tambahan', amount: toInt(g('additionalFee')) }] : [];
+    if (!items.some(it => calc({ items: [it] }).subtotal > 0) && total > 0) { items = [{ name: 'Rincian tidak tersedia', qty: 1, unit: '', price: total }]; discount = { type: 'amount', value: 0 }; charges = []; }
+    if (!items.length) items = [{ name: '', qty: '', unit: '', price: 0 }];
+    const cr = String(g('createdAt') || ''), d = String(g('txDate') || '').slice(0, 10) || cr.slice(0, 10), due = String(g('dueDate') || '').slice(0, 10);
+    return { type, number: String(g('docNo') || ''), date: isDate(d) ? d : '', dueDate: isDate(due) ? due : '', customer: { name: String(g('customerName') || '').replace(/^Pelanggan umum$/, ''), address: '', phone: '' },
+      items, discount, charges, status, paid: status === 'sebagian' ? toInt(paid) : 0, method: 'Tunai', notes: String(g('notes') || ''), forPayment: '', legacy: true };
+  }
+
   /**
-   * Cloud nyata: tabel radar_transactions + RPC nomor dokumen yang SUDAH ADA.
+   * Cloud nyata: tabel radar_transactions + RPC nomor dokumen yang SUDAH ADA (tidak membuat tabel/RPC baru).
    * Struktur dideteksi saat init() dengan query baca-saja; RADAR_CONFIG.nota boleh menimpa hasil deteksi.
-   * RLS (INSERT butuh langganan aktif) adalah penegak Premium yang sebenarnya.
+   * RLS (INSERT butuh langganan aktif, baris milik sendiri) adalah penegak Premium/kepemilikan yang sebenarnya.
    */
   function SupabaseCloud(sb, userId, cfg, orgId) {
     cfg = cfg || {};
+    const typeValues = cfg.typeValues || (cfg.numberRpc && cfg.numberRpc.typeValues) || null;
+    const reverseTypes = typeValues ? Object.keys(typeValues).reduce((o, k) => { o[typeValues[k]] = k; return o; }, {}) : null;
+    const typeVal = t => (typeValues && typeValues[t]) || t;
     const st = { ready: false, reason: 'Memeriksa struktur database…', done: false, table: cfg.table || 'radar_transactions', c: Object.assign({}, cfg.columns || {}),
       rpcName: (cfg.numberRpc && cfg.numberRpc.name) || 'issue_radar_document_number', build: (cfg.numberRpc && cfg.numberRpc.buildArgs) || null,
       diag: { table: null, columns: {}, alts: {}, sampleKeys: null, rpcParams: null, rpcUnknown: [], problems: [], checks: [], unsure: {} } };
-    const err = (e, extra) => { const m = (e && e.message) || ''; const x = new Error(/row-level security|permission denied/i.test(m) ? 'premium_required' : (m || 'cloud_error')); return Object.assign(x, extra || {}); };
+    /** Galat asli Supabase dipertahankan (pesan, kode, detail, petunjuk). Tidak diganti pesan lain. */
+    const err = (e, extra) => { const x = new Error((e && e.message) || 'Galat Supabase tanpa pesan'); x.code = e && e.code; x.details = e && e.details; x.hint = e && e.hint; x.kat = classify(e); x.original = e; return Object.assign(x, extra || {}); };
+    /** Galat yang dilempar (mis. jaringan putus: TypeError "Failed to fetch") disamakan bentuknya dengan {error}. */
+    const call = async fn => { try { return await fn(); } catch (e) { return { data: null, error: { message: (e && e.message) || String(e), code: e && e.code, details: e && e.details, hint: e && e.hint } }; } };
     let initP = null;
 
     async function discover() {
       const d = st.diag; d.problems = []; d.checks = []; d.columns = {}; d.alts = {}; d.unsure = {};
       const check = (name, status, kat, detail) => { d.checks.push({ name, status, kat: kat || '', detail: detail || '' }); if (status !== 'ok') d.problems.push(`${name}: ${detail || status}${kat ? ' [' + KAT[kat] + ']' : ''}`); };
       // --- tabel transaksi (hanya SELECT)
-      const probe = await sb.from(st.table).select('*').limit(1);
-      if (probe.error) { d.table = false; const k = classify(probe.error); check(`Tabel ${st.table} dapat dibaca`, 'gagal', k, probe.error.message); }
+      const probe = await call(() => sb.from(st.table).select('*').limit(1));
+      if (probe.error) { d.table = false; const k = classify(probe.error); check(`Tabel ${st.table} dapat dibaca`, 'gagal', k, probe.error.message + (probe.error.code ? ` [kode ${probe.error.code}]` : '')); }
       else {
         d.table = true; const row = (probe.data || [])[0]; d.sampleKeys = row ? Object.keys(row) : null;
-        check(`Tabel ${st.table} dapat dibaca`, 'ok', '', row ? 'ada baris contoh milik Anda' : 'tidak ada baris yang terlihat (kosong atau disaring RLS); kolom dicek satu per satu');
-        for (const role of Object.keys(COL_CANDIDATES)) {
+        check(`Tabel ${st.table} dapat dibaca`, 'ok', '', row ? 'ada baris contoh milik Anda' : 'tidak ada baris yang terlihat (kosong atau disaring RLS); kolom dicek lewat query SELECT');
+        const roles = Object.keys(COL_CANDIDATES);
+        // Jalur cepat tanpa baris contoh: satu SELECT atas semua kolom bernama baku. Berhasil => semuanya terkonfirmasi sekaligus.
+        let fast = null;
+        if (!row) {
+          const want = roles.filter(r => !st.c[r]), cols = want.map(r => COL_CANDIDATES[r][0]);
+          if (want.length) { const q = await call(() => sb.from(st.table).select(cols.join(',')).limit(1)); if (!q.error) fast = want; }
+        }
+        for (const role of roles) {
           const required = MAP_KEYS.includes(role);
           if (st.c[role]) { d.columns[role] = st.c[role]; check(`Kolom ${role}`, 'ok', '', st.c[role] + ' (dari config)'); continue; }
+          if (fast && fast.includes(role)) { st.c[role] = COL_CANDIDATES[role][0]; d.columns[role] = st.c[role]; check(`Kolom ${role}`, 'ok', '', st.c[role]); continue; }
           let res; // tiap kandidat: 'ada' | 'tidak' | 'tak-pasti'
           if (row) res = COL_CANDIDATES[role].map(k => (k in row ? ['ada'] : ['tidak']));
-          else res = await Promise.all(COL_CANDIDATES[role].map(k => sb.from(st.table).select(k).limit(1).then(r => (!r.error ? ['ada'] : classify(r.error) === 'struktur-kolom' ? ['tidak'] : ['tak-pasti', classify(r.error), r.error.message]))));
+          else res = await Promise.all(COL_CANDIDATES[role].map(k => call(() => sb.from(st.table).select(k).limit(1)).then(r => (!r.error ? ['ada'] : classify(r.error) === 'struktur-kolom' ? ['tidak'] : ['tak-pasti', classify(r.error), r.error.message]))));
           const present = COL_CANDIDATES[role].filter((k, i) => res[i][0] === 'ada'), unsure = res.find(x => x[0] === 'tak-pasti');
           if (present.length) { st.c[role] = present[0]; d.columns[role] = present[0]; if (present.length > 1) d.alts[role] = present; check(`Kolom ${role}`, 'ok', '', present[0] + (present.length > 1 ? ` (kandidat lain: ${present.slice(1).join(', ')})` : '')); }
           else if (unsure && !required) { /* kolom opsional tak terbaca: diabaikan */ }
@@ -2232,15 +2306,23 @@ window.RADAR_CONFIG = Object.freeze({
         }
         if (row && st.c.payload && typeof row[st.c.payload] === 'string') st.payloadAsText = true;
       }
-      // --- RPC nomor dokumen: parameter palsu tidak mungkin cocok, jadi tidak ada nomor yang terbit
+      // --- RPC nomor dokumen. Pemeriksaan tidak boleh menerbitkan nomor: request_key sengaja bukan UUID, sehingga Postgres
+      //     menolak argumen (22P02) SEBELUM isi fungsi dijalankan. Galat itu membuktikan nama + tipe parameter cocok.
       if (!st.build) {
-        const r = await sb.rpc(st.rpcName, { __radar_probe__: 1 });
-        const params = parseRpcParams(r.error, st.rpcName); d.rpcParams = params;
-        if (!r.error) check(`RPC ${st.rpcName}`, 'tak-pasti', '', 'merespons panggilan uji; pemetaan parameter tidak dapat dipastikan');
-        else if (params === null) check(`RPC ${st.rpcName}`, 'gagal', classify(r.error), 'parameter tidak terbaca dari galat server: ' + r.error.message);
-        else { const ab = rpcArgBuilder(params, { userId, orgId, typeValues: cfg.numberRpc && cfg.numberRpc.typeValues }); d.rpcUnknown = ab.unknown;
-          if (ab.unknown.length) check(`RPC ${st.rpcName}`, 'gagal', 'struktur-kolom', `parameter terbaca (${params.join(', ') || 'tanpa parameter'}), tetapi belum dikenali: ${ab.unknown.join(', ')}. Isi RADAR_CONFIG.nota.numberRpc.buildArgs`);
-          else { st.build = ab.build; check(`RPC ${st.rpcName}`, 'ok', '', 'parameter dikenali: ' + (params.join(', ') || 'tanpa parameter') + ' (nilai tipe dokumen belum terverifikasi sampai nomor pertama terbit)'); } }
+        const r = await call(() => sb.rpc(st.rpcName, { p_document_type: '__radar_probe__', p_transaction_date: '1900-01-01', p_request_key: 'bukan-uuid' }));
+        const raw = r.error ? r.error.message + (r.error.code ? ` [kode ${r.error.code}]` : '') : '';
+        if (r.error && (r.error.code === '22P02' || /invalid input syntax for type uuid/i.test(r.error.message))) {
+          st.build = doc => ({ p_document_type: typeVal(doc.type), p_transaction_date: doc.date || todayISO(), p_request_key: isUuid(doc.requestKey) ? doc.requestKey : newUuid() });
+          d.rpcParams = ['p_document_type', 'p_transaction_date', 'p_request_key'];
+          check(`RPC ${st.rpcName}`, 'ok', '', 'signature terkonfirmasi: p_document_type, p_transaction_date, p_request_key (diuji dengan request_key tidak valid, tidak ada nomor terbit)');
+        } else if (!r.error) check(`RPC ${st.rpcName}`, 'tak-pasti', '', 'merespons panggilan uji dengan argumen tidak valid; pemetaan parameter tidak dapat dipastikan');
+        else {
+          const params = parseRpcParams({ hint: r.error.hint }, st.rpcName); d.rpcParams = params; // hanya hint: pesan galat memuat parameter yang KITA coba, bukan yang asli
+          if (params === null) check(`RPC ${st.rpcName}`, 'gagal', classify(r.error), 'galat server: ' + raw);
+          else { const ab = rpcArgBuilder(params, { userId, orgId, typeValues }); d.rpcUnknown = ab.unknown;
+            if (ab.unknown.length) check(`RPC ${st.rpcName}`, 'gagal', 'struktur-kolom', `signature di server berbeda dari yang diharapkan: (${params.join(', ') || 'tanpa parameter'}); belum dikenali: ${ab.unknown.join(', ')}. Isi RADAR_CONFIG.nota.numberRpc.buildArgs`);
+            else { st.build = ab.build; check(`RPC ${st.rpcName}`, 'ok', '', 'parameter dikenali dari server: ' + (params.join(', ') || 'tanpa parameter')); } }
+        }
       } else { d.rpcParams = ['(buildArgs dari config)']; check(`RPC ${st.rpcName}`, 'ok', '', 'buildArgs dari config'); }
       const req = MAP_KEYS.every(k => st.c[k]);
       st.ready = d.table === true && req && !!st.build && d.problems.length === 0; st.done = true;
@@ -2250,32 +2332,48 @@ window.RADAR_CONFIG = Object.freeze({
       kind: 'supabase', simulated: false, label: 'Supabase: tabel ' + st.table,
       get ready() { return st.ready; }, get reason() { return st.reason; }, get done() { return st.done; }, get diag() { return st.diag; },
       get canNumber() { return !!st.build; }, get mapping() { return Object.assign({}, st.c); },
-      init(force) { if (!initP || force) initP = discover().catch(e => { st.ready = false; st.done = true; st.reason = 'Pemeriksaan database gagal: ' + ((e && e.message) || e); }); return initP; },
-      /** Nomor resmi dari RPC global yang sudah ada. Dipakai ulang jika sudah ada di dokumen. */
+      init(force) { if (!initP || force) initP = discover().catch(e => { st.ready = false; st.done = true; st.reason = 'Pemeriksaan database gagal: ' + fmtErr(e); }); return initP; },
+      /** Nomor resmi dari RPC global yang sudah ada. Dipakai ulang jika sudah ada di dokumen. request_key membuat percobaan ulang aman (nomor sama). */
       async issue(doc) {
         if (doc.number) return doc.number;
         if (!st.build) throw new Error('rpc_unmapped');
-        const r = await sb.rpc(st.rpcName, st.build(doc)); if (r.error) throw err(r.error);
+        const r = await call(() => sb.rpc(st.rpcName, st.build(doc))); if (r.error) throw err(r.error);
         const v = r.data; return typeof v === 'string' ? v : (v && (v.number || v.doc_no || v.document_number)) || (Array.isArray(v) && v[0] && (typeof v[0] === 'string' ? v[0] : Object.values(v[0])[0])) || String(v);
       },
-      fromRow(r) { const c = st.c; let p = c.payload ? r[c.payload] : null; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } } p = p || {};
-        return Object.assign({}, p, { id: r.id || p.id, number: (c.docNo && r[c.docNo]) || p.number, createdAt: (c.createdAt && r[c.createdAt]) || r.created_at || p.createdAt }); },
-      async list() {
-        let q = sb.from(st.table).select('*'); if (st.c.createdAt && q.order) q = q.order(st.c.createdAt, { ascending: false });
-        const r = await q.limit(2000); if (r.error) throw err(r.error); return (r.data || []).map(api.fromRow);
+      /** Baris tabel -> dokumen UI. Memakai document_data bila valid; nota lama (tanpa/bentuk lain) dibangun dari kolom biasa. */
+      fromRow(r) {
+        const c = st.c; let p = c.payload ? jsonOf(r[c.payload]) : null; p = p && typeof p === 'object' && !Array.isArray(p) ? p : {};
+        const base = docFromColumns(r, c, reverseTypes), good = TYPES[p.type] && Array.isArray(p.items);
+        const doc = good ? Object.assign(base, p, { legacy: undefined }) : base;
+        return Object.assign(doc, { id: r.id != null ? String(r.id) : (p.id || uid()), number: (c.docNo && r[c.docNo]) || doc.number || '', createdAt: (c.createdAt && r[c.createdAt]) || r.created_at || p.createdAt });
       },
-      row(doc, number) { const c = st.c; const payload = Object.assign({}, doc, { number }); return { [c.docNo]: number, [c.docType]: doc.type, [c.total]: calc(doc).total, [c.payload]: st.payloadAsText ? JSON.stringify(payload) : payload }; },
-      async save(doc) {
-        const number = await api.issue(doc).catch(e => { throw e; });
-        const row = Object.assign({ [st.c.owner]: userId }, api.row(doc, number));
-        const ins = await sb.from(st.table).insert(row).select().single();
-        if (ins.error) throw err(ins.error, { issuedNumber: number }); // nomor sudah terbit: pakai ulang saat mencoba lagi
+      async list() {
+        const r = await call(() => { let q = sb.from(st.table).select('*').eq(st.c.owner || 'user_id', userId); if (st.c.createdAt && q.order) q = q.order(st.c.createdAt, { ascending: false }); return q.limit(2000); }); if (r.error) throw err(r.error); return (r.data || []).map(api.fromRow);
+      },
+      /** Baris yang ditulis ke tabel. Hanya kolom yang terkonfirmasi ada; kolom status/kode verifikasi dibiarkan ke default database. */
+      row(doc, number, meta) {
+        const c = st.c, cc = calc(doc), m = meta || {}, sv = cfg.statusValues || {}, o = {}; const set = (role, v) => { if (c[role]) o[c[role]] = v; };
+        const payload = Object.assign({}, doc, { number });
+        if (number) set('docNo', number); set('docType', typeVal(doc.type)); set('total', cc.total);
+        set('payload', st.payloadAsText ? JSON.stringify(payload) : payload);
+        set('businessName', String(m.businessName || '').trim()); set('customerName', String(doc.customer && doc.customer.name || '').trim() || 'Pelanggan umum');
+        set('txDate', doc.date); set('dueDate', doc.dueDate || null); set('items', doc.items || []);
+        set('subtotal', cc.subtotal); set('discount', cc.discount); set('additionalFee', cc.extras); set('amountPaid', cc.paid); set('notes', doc.notes || '');
+        if (sv.payment && sv.payment[cc.status] != null) set('paymentStatus', sv.payment[cc.status]);
+        if (sv.document != null) set('documentStatus', sv.document);
+        return o;
+      },
+      async save(doc, meta) {
+        const number = await api.issue(doc);
+        const row = Object.assign(api.row(doc, number, meta), { [st.c.owner]: userId });
+        const ins = await call(() => sb.from(st.table).insert(row).select().single());
+        if (ins.error) throw err(ins.error, { issuedNumber: number }); // nomor sudah terbit: pakai ulang saat mencoba lagi (request_key sama)
         return api.fromRow(ins.data);
       },
-      /** Ubah dokumen tersimpan. Hanya berhasil jika RLS memperbolehkan UPDATE; kalau tidak, error update_not_allowed. */
-      async update(id, doc) {
-        const row = api.row(doc, doc.number);
-        const r = await sb.from(st.table).update(row).eq('id', id).select();
+      /** Ubah dokumen tersimpan milik sendiri. Hanya berhasil jika RLS memperbolehkan UPDATE; kalau tidak, error update_not_allowed. */
+      async update(id, doc, meta) {
+        const row = api.row(doc, doc.number, meta);
+        const r = await call(() => sb.from(st.table).update(row).eq('id', id).eq(st.c.owner, userId).select());
         if (r.error) throw err(r.error);
         if (!r.data || !r.data.length) throw new Error('update_not_allowed');
         return api.fromRow(r.data[0]);
@@ -2326,7 +2424,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
   function loadHistory(force) {
     if (premium() !== true || !cloud() || !cloud().ready || S.loading || (S.loaded && !force)) return;
     S.loading = true; S.cloudErr = '';
-    cloud().list().then(l => { S.history = l; }).catch(e => { S.cloudErr = e.message || 'Gagal memuat riwayat'; }).then(() => { S.loading = false; S.loaded = true; rerender(); });
+    cloud().list().then(l => { S.history = l; }).catch(e => { S.cloudErr = fmtErr(e) || 'Gagal memuat riwayat'; }).then(() => { S.loading = false; S.loaded = true; rerender(); });
   }
 
   /* ---- render dokumen (preview + cetak) ---- */
@@ -2568,28 +2666,34 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     if (src === 'draft' && !checkDraft()) return rerender();
     let doc = src === 'draft' ? cleanDoc(S.draft) : S.viewing; if (!doc) return;
     const cl = cloud();
+    if (src === 'draft') { ensureKey(); doc = Object.assign({}, doc, { requestKey: S.draft.requestKey }); }
     if (!doc.number && cl && cl.done && cl.canNumber && S.ctx.mode === 'supabase') {
       try { const n = await cl.issue(doc); doc = Object.assign({}, doc, { number: n }); if (src === 'draft') { S.draft.number = n; persist(); } }
-      catch (e) { toast('Nomor resmi belum dapat diterbitkan (' + (e.message === 'premium_required' ? 'ditolak server' : e.message) + '). Dokumen dicetak tanpa nomor.', true); }
+      catch (e) { toast('Nomor resmi belum dapat diterbitkan: ' + fmtErr(e) + '. Dokumen dicetak tanpa nomor.', true); }
     }
     printDoc(doc); rerender();
   }
+  /** Draft lama (sebelum ada request_key) diberi kunci; kunci disimpan agar percobaan ulang menghasilkan nomor yang sama. */
+  function ensureKey() { if (S.draft && !isUuid(S.draft.requestKey)) { S.draft.requestKey = newUuid(); persist(); } }
   function startDraft(type) { S.editId = null; S.draft = newDoc(type); S.viewing = null; S.step = 'isi'; S.errors = []; S.sub = 'make'; persist(); rerender(); }
   function checkDraft() { const e = validateDoc(S.draft); S.errors = e; return e.length === 0; }
   async function saveCloud() {
     if (S.busy) return; if (!checkDraft()) { S.step = 'isi'; return rerender(); }
     if (premium() !== true) return toast('Penyimpanan cloud khusus Premium.', true);
     const cl = cloud(); if (!cl || !cl.ready) return toast(cl && cl.reason || 'Cloud belum siap.', true);
-    S.busy = true;
+    S.busy = true; ensureKey();
+    const meta = { businessName: (S.data.profile && S.data.profile.name) || '' };
     try {
       let saved;
-      if (S.editId) { saved = await cl.update(S.editId, cleanDoc(S.draft)); S.history = S.history.map(x => (x.id === S.editId ? saved : x)); S.editId = null; toast('Perubahan disimpan pada nomor ' + (saved.number || '—')); }
-      else { saved = await cl.save(cleanDoc(S.draft)); S.history.unshift(saved); toast('Tersimpan dengan nomor ' + (saved.number || '—')); }
-      S.loaded = true; S.viewing = saved; S.draft = null; persist();
+      if (S.editId) { saved = await cl.update(S.editId, cleanDoc(S.draft), meta); S.history = S.history.map(x => (x.id === S.editId ? saved : x)); S.editId = null; toast('Perubahan disimpan pada nomor ' + (saved.number || '—')); }
+      else { saved = await cl.save(cleanDoc(S.draft), meta); S.history.unshift(saved); toast('Tersimpan dengan nomor ' + (saved.number || '—')); }
+      S.loaded = true; S.viewing = saved; S.draft = null; S.errors = []; persist();
     } catch (e) {
       if (e.issuedNumber) { S.draft.number = e.issuedNumber; persist(); }
-      if (e.message === 'update_not_allowed') toast('Server tidak mengizinkan mengubah dokumen yang sudah tersimpan (kebijakan RLS). Gunakan "Simpan sebagai dokumen baru" atau cetak revisi.', true); else
-      toast(e.message === 'premium_required' ? 'Penyimpanan ditolak server: langganan Premium aktif diperlukan.' : 'Gagal menyimpan: ' + e.message + (e.issuedNumber ? ` (nomor ${e.issuedNumber} sudah terbit dan akan dipakai ulang saat Anda mencoba lagi)` : ''), true);
+      const msg = e.message === 'update_not_allowed'
+        ? 'Server tidak mengubah baris apa pun: dokumen tidak ditemukan atau kebijakan RLS tidak mengizinkan UPDATE. Gunakan "Simpan sebagai dokumen baru" atau cetak revisi.'
+        : 'Gagal menyimpan ke Supabase: ' + fmtErr(e) + (e.issuedNumber ? ` (nomor ${e.issuedNumber} sudah terbit dan akan dipakai ulang saat Anda mencoba lagi)` : '');
+      S.errors = [msg]; S.step = 'isi'; toast(msg, true); // juga tampil menetap di kotak peringatan form
     }
     S.busy = false; rerender();
   }
@@ -2611,7 +2715,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
       wa: () => { if (!checkDraft()) return rerender(); openWa(cleanDoc(S.draft)); },
       'wa-view': () => openWa(S.viewing),
       'edit-saved': () => { const d = S.viewing; if (!d) return; S.draft = JSON.parse(JSON.stringify(d)); S.editId = d.id; S.viewing = null; S.step = 'isi'; S.errors = []; persist(); rerender(); },
-      'save-new': () => { S.editId = null; if (S.draft) S.draft.number = ''; persist(); saveCloud(); },
+      'save-new': () => { S.editId = null; if (S.draft) { S.draft.number = ''; S.draft.requestKey = newUuid(); } persist(); saveCloud(); },
       recheck: () => { const cl = cloud(); if (cl && cl.init) { cl.init(true).then(() => rerender()); } toast('Memeriksa ulang…'); rerender(); },
       'copy-report': () => copyText(reportJson(), 'Laporan koneksi disalin'),
       'copy-sql': () => copyText(AUDIT_SQL, 'SQL audit (baca saja) disalin'),
@@ -2658,7 +2762,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
   }
 
   return { TYPES, STATUS, UNITS, UNIT_GROUPS, parseMoney, formatMoneyText, moneyToInput, fmtRpD, calc, validateDoc, terbilang, fmtRp, fmtDate, newDoc, duplicateDoc, cleanDoc, searchDocs, filterDocs, buildReport, toCSV,
-    waPhone, waText, waLink, classify, parseRpcParams, rpcArgBuilder, AUDIT_SQL, Local, DemoCloud, SupabaseCloud, renderDocument, view, mountPrint, unmountPrint, _state: S };
+    waPhone, waText, waLink, classify, fmtErr, newUuid, parseRpcParams, rpcArgBuilder, AUDIT_SQL, Local, DemoCloud, SupabaseCloud, renderDocument, view, mountPrint, unmountPrint, _state: S };
 });
 
 ;window.__mods["nota"] = true;
