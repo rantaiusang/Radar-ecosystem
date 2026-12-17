@@ -240,31 +240,24 @@
     return `<section class="card stack"><span class="badge warn">GAGAL MEMUAT ORGANISASI</span><h1>Homepage belum dapat dibuka</h1><p class="muted">Data organisasi gagal dibaca dari Supabase. Ini bukan berarti Anda belum memiliki organisasi. Jangan membuat organisasi baru sebelum koneksi berhasil.</p><p class="faint" style="font-size:.82rem">${esc(st.orgLoadError || 'Kesalahan koneksi atau izin baca.')}</p><button class="btn primary" data-act="retry-org-load">Coba muat ulang</button></section>`;
   }
 
-  function productTile(p, opts) {
-    const s = productState(p.key), inWl = st.org.waitlist.includes(p.key), need = E.minPlanFor({ product: p.key });
-    const status = p.status === 'live' ? '<span class="badge live">Aktif</span>' : p.status === 'beta' ? '<span class="badge vio">Beta</span>' : '<span class="badge">Direncanakan · Tahap ' + p.stage + '</span>';
-    const outsidePlan = E.productState(st.ent, p.key) === 'locked';
-    const access = isMasterAdmin()
-      ? (s === 'planned' ? '<span class="badge">Belum tersedia</span>' : `<span class="badge vio">Akses Master Admin</span>${outsidePlan ? '<span class="badge warn" title="Pelanggan di organisasi ini belum memiliki produk ini">Di luar paket organisasi</span>' : ''}`)
-      : s === 'locked' ? `<span class="badge warn">${st.ent.unknown ? 'Paket belum terbaca' : 'Perlu paket ' + esc(planNameOf(need))}</span>` : '<span class="badge plan">Termasuk paket Anda</span>';
-    let cta;
-    if (s === 'available') {
-      // Satu CTA "Detail". Untuk produk yang sudah termasuk paket, tombol membuka modulnya.
-      if (p.key === 'nota') cta = `<button class="btn primary sm" data-act="open-nota">Detail</button>`;
-      else if (p.key === 'inventory') cta = `<button class="btn primary sm" data-act="open-inventory">Detail</button>`;
-      else if (['accounting', 'expense', 'pos', 'tax'].includes(p.key)) cta = `<button class="btn primary sm" data-act="nav" data-page="${p.key}">Detail</button>`;
-      else cta = `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Detail</button>`;
-    } else if (s === 'planned' && isMasterAdmin()) {
-      cta = `<button class="btn sm" disabled aria-disabled="true">Belum tersedia</button>`;
-    } else if (s === 'planned') {
-      cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
-    } else {
-      // Produk di luar paket selalu memakai tombol abu-abu dan menuju halaman paket.
-      cta = `<button class="btn sm catalog-locked-detail" style="background:#252832;color:#a3aab8;border:1px solid #343844" data-act="nav" data-page="billing">Detail</button>`;
-    }
-    return `<article class="card ptile"><div class="row between"><span class="picon">${icon(p.key)}</span>${status}</div>
-      <div><h3>${esc(p.name)}</h3><p class="muted" style="font-size:.9rem;margin-top:4px">${esc(p.tagline)}</p></div>
-      <div class="tag row wrap between" style="gap:8px">${opts && opts.hideAccess ? '' : access}${cta}</div></article>`;
+  function productTile(p) {
+    // Hanya dua status: Aktif (termasuk paket organisasi) dan Tidak aktif (di luar paket / belum tersedia).
+    const s = productState(p.key), planned = s === 'planned';
+    const active = !planned && E.productState(st.ent, p.key) === 'available';
+    const status = active ? '<span class="badge live">Aktif</span>' : '<span class="badge off">Tidak aktif</span>';
+    let act;
+    if (planned) act = isMasterAdmin() ? '' : `data-act="open-product" data-key="${p.key}"`;
+    else if (s === 'available') {
+      if (p.key === 'nota') act = 'data-act="open-nota"';
+      else if (p.key === 'inventory') act = 'data-act="open-inventory"';
+      else if (['accounting', 'expense', 'pos', 'tax'].includes(p.key)) act = `data-act="nav" data-page="${p.key}"`;
+      else act = `data-act="open-product" data-key="${p.key}"`;
+    } else act = 'data-act="nav" data-page="billing"';
+    const dis = planned && isMasterAdmin();
+    const cta = `<button class="btn sm ${active ? 'primary' : 'detail-off'}" ${act} ${dis ? 'disabled aria-disabled="true"' : ''}>Detail</button>`;
+    return `<article class="card ptile ${active ? '' : 'inactive'}"><span class="picon">${icon(p.key)}</span>
+      <div class="pinfo"><h3>${esc(p.name)}</h3><p class="muted">${esc(p.tagline)}</p></div>
+      <div class="pside">${status}${cta}</div></article>`;
   }
 
   function dashboardView() {
@@ -295,7 +288,7 @@
       <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${isMasterAdmin() ? 'tanpa batas' : ent.unknown ? 'belum terbaca' : fmtN(ent.limits.users)}</div></div>
     </div>
     <section><div class="row between" style="margin-bottom:10px"><h2>${isMasterAdmin() ? 'Seluruh produk RADAR' : 'Produk dalam paket Anda'}</h2><button class="btn ghost sm" data-act="nav" data-page="catalog">Semua produk</button></div>
-      <div class="grid g3">${mine.map(p => productTile(p, { hideAccess: true })).join('')}</div></section>
+      <div class="grid g3">${mine.map(p => productTile(p)).join('')}</div></section>
     <div class="grid g2"><section class="card"><h2 style="margin-bottom:12px">Penggunaan</h2><div class="stack" style="gap:16px">${meterHtml}</div><p class="faint" style="font-size:.78rem;margin-top:12px">${D.mode === 'mock' ? 'Angka transaksi dan penyimpanan adalah data contoh.' : 'Pemakaian transaksi dan penyimpanan belum dihitung oleh sistem.'}</p></section>${audit}</div>
     </div>`;
   }
@@ -379,7 +372,7 @@
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
     else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan (Tahap ${p.stage}) dan belum dapat dipakai.</p>`;
-    return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${p.status === 'live' ? 'live' : ''}">${p.status === 'live' ? 'Aktif' : p.status === 'beta' ? 'Beta' : 'Direncanakan'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
+    return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'live' : 'off'}">${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'Aktif' : 'Tidak aktif'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
       <div style="margin-top:16px">${body}</div>
       <p class="muted" style="margin-top:14px;font-size:.88rem">Paket minimum: <strong>${esc(planNameOf(need))}</strong>. ${isMasterAdmin() ? (s === 'planned' ? 'Akses Master Admin tidak membuka produk yang belum tersedia.' : 'Dibuka melalui akses Master Admin; ' + (E.productState(st.ent, key) === 'locked' ? 'organisasi ini sendiri belum memilikinya.' : 'termasuk dalam paket organisasi ini.')) : s === 'locked' ? 'Organisasi ini belum memilikinya.' : 'Termasuk dalam paket organisasi ini.'}</p>`;
   }
