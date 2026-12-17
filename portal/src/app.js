@@ -242,25 +242,30 @@
     return `<section class="card stack"><span class="badge warn">GAGAL MEMUAT ORGANISASI</span><h1>Homepage belum dapat dibuka</h1><p class="muted">Data organisasi gagal dibaca dari Supabase. Ini bukan berarti Anda belum memiliki organisasi. Jangan membuat organisasi baru sebelum koneksi berhasil.</p><p class="faint" style="font-size:.82rem">${esc(st.orgLoadError || 'Kesalahan koneksi atau izin baca.')}</p><button class="btn primary" data-act="retry-org-load">Coba muat ulang</button></section>`;
   }
 
-  function productTile(p) {
-    // Hanya dua status: Aktif (termasuk paket organisasi) dan Tidak aktif (di luar paket / belum tersedia).
-    const s = productState(p.key), planned = s === 'planned';
-    const active = s === 'available';
-    const status = active ? '<span class="badge live">Aktif</span>' : '<span class="badge off" style="color:#a3aab8;border-color:#343844;background:#252832">Tidak aktif</span>';
+  function productTile(p, opts) {
+    // Dua status saja: Aktif / Tidak aktif. Tata letak sama dengan kartu Radar Nota:
+    // ikon + status di atas, nama + deskripsi, lalu label akses di kiri dan Detail di kanan bawah.
+    const s = productState(p.key), planned = s === 'planned', active = s === 'available';
+    const offBadge = 'style="color:#a3aab8;border-color:#343844;background:#252832"';
+    const status = active ? '<span class="badge live">Aktif</span>' : `<span class="badge off" ${offBadge}>Tidak aktif</span>`;
+    let access = '';
+    if (isMasterAdmin()) access = active ? '<span class="badge vio">Akses Master Admin</span>' : '';
+    else if (s === 'locked') access = `<span class="badge warn">${st.ent.unknown ? 'Paket belum terbaca' : 'Perlu paket ' + esc(planNameOf(E.minPlanFor({ product: p.key })))}</span>`;
+    else if (active) access = '<span class="badge plan">Termasuk paket Anda</span>';
     let act;
     if (planned) act = isMasterAdmin() ? '' : `data-act="open-product" data-key="${p.key}"`;
-    else if (s === 'available') {
+    else if (active) {
       if (p.key === 'nota') act = 'data-act="open-nota"';
       else if (p.key === 'inventory') act = 'data-act="open-inventory"';
       else if (['accounting', 'expense', 'pos', 'tax'].includes(p.key)) act = `data-act="nav" data-page="${p.key}"`;
       else act = `data-act="open-product" data-key="${p.key}"`;
     } else act = 'data-act="nav" data-page="billing"';
     const dis = planned && isMasterAdmin();
-    const offStyle = active ? '' : 'style="background:#252832;color:#a3aab8;border:1px solid #343844"';
-    const cta = `<button class="btn sm ${active ? 'primary' : 'detail-off'}" ${offStyle} ${act} ${dis ? 'disabled aria-disabled="true"' : ''}>Detail</button>`;
-    return `<article class="card ptile ${active ? '' : 'inactive'}" style="display:flex;flex-direction:row;align-items:center;gap:12px"><span class="picon" style="flex:none">${icon(p.key)}</span>
-      <div class="pinfo" style="flex:1;min-width:0"><h3 style="font-size:1rem">${esc(p.name)}</h3><p class="muted" style="font-size:.85rem;margin-top:4px">${esc(p.tagline)}</p></div>
-      <div class="pside" style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:10px">${status}${cta}</div></article>`;
+    const btnStyle = 'margin-left:auto' + (active ? '' : ';background:#252832;color:#a3aab8;border:1px solid #343844');
+    const cta = `<button class="btn sm ${active ? 'primary' : 'detail-off'}" style="${btnStyle}" ${act} ${dis ? 'disabled aria-disabled="true"' : ''}>Detail</button>`;
+    return `<article class="card ptile" style="display:flex;flex-direction:column;gap:12px;height:100%"><div class="row between"><span class="picon">${icon(p.key)}</span>${status}</div>
+      <div><h3>${esc(p.name)}</h3><p class="muted" style="font-size:.9rem;margin-top:4px">${esc(p.tagline)}</p></div>
+      <div class="tag row wrap between" style="gap:8px;margin-top:auto">${opts && opts.hideAccess ? '' : access}${cta}</div></article>`;
   }
 
   function dashboardView() {
@@ -291,7 +296,7 @@
       <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${isMasterAdmin() ? 'tanpa batas' : ent.unknown ? 'belum terbaca' : fmtN(ent.limits.users)}</div></div>
     </div>
     <section><div class="row between" style="margin-bottom:10px"><h2>${isMasterAdmin() ? 'Seluruh produk RADAR' : 'Produk dalam paket Anda'}</h2><button class="btn ghost sm" data-act="nav" data-page="catalog">Semua produk</button></div>
-      <div class="grid g3">${mine.map(p => productTile(p)).join('')}</div></section>
+      <div class="grid g3">${mine.map(p => productTile(p, { hideAccess: true })).join('')}</div></section>
     <div class="grid g2"><section class="card"><h2 style="margin-bottom:12px">Penggunaan</h2><div class="stack" style="gap:16px">${meterHtml}</div><p class="faint" style="font-size:.78rem;margin-top:12px">${D.mode === 'mock' ? 'Angka transaksi dan penyimpanan adalah data contoh.' : 'Pemakaian transaksi dan penyimpanan belum dihitung oleh sistem.'}</p></section>${audit}</div>
     </div>`;
   }
@@ -370,7 +375,7 @@
     else if (p.key === 'accounting') body = `<p class="muted">RADAR Accounting untuk akun, periode, jurnal, dan buku besar.</p><button class="btn primary block" data-act="nav" data-page="accounting" style="margin-top:14px">Buka Accounting</button>`;
     else if (p.key === 'expense') body = `<p class="muted">RADAR Expense untuk pencatatan pengeluaran operasional. Versi ini masih lokal.</p><button class="btn primary block" data-act="nav" data-page="expense" style="margin-top:14px">Buka Pengeluaran</button>`;
     else if (p.key === 'pos') body = `<p class="muted">RADAR POS untuk kasir, register, shift, pembayaran, dan integrasi stok.</p><button class="btn primary block" data-act="nav" data-page="pos" style="margin-top:14px">Buka Radar POS</button>`;
-    else if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional beta untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
+    else if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
     else if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
