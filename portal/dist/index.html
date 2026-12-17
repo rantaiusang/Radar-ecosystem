@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f7fa">
-<title>RADAR Business Ecosystem</title>
+<title>RADAR Ecosystem</title>
 <meta name="description" content="Satu ekosistem untuk mengelola operasional bisnis RADAR.">
 <style>
 :root{
@@ -116,12 +116,8 @@ p{margin:0}
 .between{justify-content:space-between}
 .stack{display:flex;flex-direction:column;gap:10px}
 .avatar{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.85rem;background:var(--surface2);border:1px solid var(--line2)}
-.ptile{display:flex;flex-direction:row;align-items:center;gap:12px;height:100%}
-.ptile .pinfo{flex:1;min-width:0}
-.ptile .pinfo h3{font-size:1rem}
-.ptile .pinfo p{font-size:.85rem;margin-top:4px}
-.ptile .picon{flex:none}
-.ptile .pside{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.ptile{display:flex;flex-direction:column;gap:12px;height:100%}
+.ptile .tag{margin-top:auto}
 .badge.off{color:#a3aab8;border-color:#343844;background:#252832}
 .btn.detail-off{background:#252832;color:#a3aab8;border:1px solid #343844}
 .picon{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(61,217,245,.18),rgba(139,108,255,.18));border:1px solid var(--line2)}
@@ -4665,7 +4661,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     if(state.tab==='movement') body=`<div class="grid g2" style="align-items:start"><section class="card stack"><div><h2>Catat pergerakan stok</h2><p class="muted" style="font-size:.86rem">Setiap perubahan stok dicatat dalam kartu stok.</p></div><form data-form="inv-movement" class="stack"><div class="field"><label>Jenis transaksi</label><select class="select" name="type"><option value="in">Stok masuk</option><option value="out">Stok keluar</option><option value="adjustment">Penyesuaian stok (set jumlah akhir)</option><option value="transfer">Transfer antar gudang</option></select></div><div class="field"><label>Barang</label><select class="select" name="product_id" required>${data.products.filter(p=>p.active!==false).map(p=>`<option value="${p.id}">${esc(p.name)} · ${esc(p.sku)}</option>`).join('')}</select></div><div class="field"><label>Gudang asal / tujuan</label><select class="select" name="warehouse_id" required>${data.warehouses.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select></div><div class="field"><label>Gudang tujuan (khusus transfer)</label><select class="select" name="to_warehouse_id"><option value="">Pilih gudang tujuan</option>${data.warehouses.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select></div><div class="field"><label>Jumlah</label><input class="input" name="quantity" type="number" min="0.001" step="0.001" required placeholder="0"></div><div class="field"><label>Harga modal per unit (Rp)</label><input class="input" name="unit_cost" type="number" min="0" step="1" value="0"></div><div class="field"><label>Referensi / catatan</label><input class="input" name="notes" maxlength="300" placeholder="Contoh: pembelian supplier / penjualan"></div><button class="btn primary block" type="submit">Simpan pergerakan stok</button></form></section><section class="card"><h2>Posisi stok saat ini</h2>${productStockTable(data)}</section></div>`;
     if(state.tab==='history') body=`<section class="card"><div class="row between wrap"><div><h2>Kartu stok</h2><p class="muted" style="font-size:.86rem">Riwayat masuk, keluar, dan penyesuaian.</p></div><button class="btn" data-act="inv-tab" data-tab="movement">Catat stok</button></div>${movementTable(data,100)}</section>`;
     if(state.tab==='warehouses') body=`<div class="grid g2" style="align-items:start"><section class="card"><div class="row between"><div><h2>Daftar gudang</h2><p class="muted" style="font-size:.86rem">Pisahkan stok berdasarkan lokasi penyimpanan.</p></div><button class="btn primary" data-act="inv-add-warehouse">+ Gudang</button></div><div class="ri-warehouse-list">${data.warehouses.map(w=>`<div class="ri-warehouse"><span class="picon">▦</span><div><b>${esc(w.name)}</b><small>Kode: ${esc(w.code||'—')}</small></div><strong>${qty(data.movements.filter(m=>m.warehouse_id===w.id).reduce((s,m)=>s+Number(m.quantity_delta!=null?m.quantity_delta:(m.type==='out'?-m.quantity:m.quantity)),0))} unit</strong></div>`).join('')||'<div class="ri-empty">Belum ada gudang.</div>'}</div></section><section class="card"><h2>Tambah gudang</h2><form data-form="inv-warehouse" class="stack" style="margin-top:12px"><div class="field"><label>Nama gudang</label><input class="input" name="name" required maxlength="100" placeholder="Contoh: Gudang Utama"></div><div class="field"><label>Kode gudang</label><input class="input" name="code" maxlength="20" placeholder="Contoh: GDG-01"></div><button class="btn primary" type="submit">Simpan gudang</button></form></section></div>`;
-    return `<style>${css}</style><div class="page-head"><div><div class="row wrap" style="gap:8px"><span class="picon">▦</span><span class="badge live">Modul beta</span></div><h1 style="margin-top:10px">RADAR Inventory</h1><p>Kelola barang, stok, dan gudang dalam satu tempat.</p></div><button class="btn" data-act="inv-refresh">Muat ulang</button></div>${tabbar}${state.error?`<div class="notice warn">${esc(state.error)}</div>`:''}${body}<div class="ri-footnote">${demoCtx(ctx)?'Mode demo: perubahan tersimpan di browser perangkat ini.':'Terhubung ke database organisasi. Setiap mutasi stok dicatat sebagai riwayat.'}</div>`;
+    return `<style>${css}</style><div class="page-head"><div><div class="row wrap" style="gap:8px"><span class="picon">▦</span></div><h1 style="margin-top:10px">RADAR Inventory</h1><p>Kelola barang, stok, dan gudang dalam satu tempat.</p></div><button class="btn" data-act="inv-refresh">Muat ulang</button></div>${tabbar}${state.error?`<div class="notice warn">${esc(state.error)}</div>`:''}${body}<div class="ri-footnote">${demoCtx(ctx)?'Mode demo: perubahan tersimpan di browser perangkat ini.':'Terhubung ke database organisasi. Setiap mutasi stok dicatat sebagai riwayat.'}</div>`;
   }
   function productStockTable(data){const all=rows(data);return `<div class="ri-table-wrap"><table class="ri-table"><thead><tr><th>Barang</th><th>Gudang</th><th>Stok</th></tr></thead><tbody>${all.map(p=>data.warehouses.map(w=>{const n=data.movements.filter(m=>m.product_id===p.id&&m.warehouse_id===w.id).reduce((s,m)=>s+Number(m.quantity_delta!=null?m.quantity_delta:(m.type==='out'?-m.quantity:m.quantity)),0);return `<tr><td>${esc(p.name)}</td><td>${esc(w.name)}</td><td>${qty(n)} ${esc(p.unit)}</td></tr>`}).join('')).join('')}</tbody></table></div>`;}
   function movementTable(data,limit){const arr=data.movements.slice().sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,limit);return arr.length?`<div class="ri-table-wrap"><table class="ri-table"><thead><tr><th>Waktu</th><th>Barang</th><th>Gudang</th><th>Jenis</th><th>Jumlah</th><th>Catatan</th></tr></thead><tbody>${arr.map(m=>{const p=data.products.find(x=>x.id===m.product_id)||{},w=data.warehouses.find(x=>x.id===m.warehouse_id)||{};const delta=Number(m.quantity_delta!=null?m.quantity_delta:(m.type==='out'||m.type==='transfer_out'?-m.quantity:m.quantity));return `<tr><td>${date(m.created_at)}</td><td><b>${esc(p.name||'Barang dihapus')}</b><small>${esc(p.sku||'')}</small></td><td>${esc(w.name||'—')}</td><td><span class="ri-status ${delta<0?'out':'in'}">${m.type==='transfer_out'?'Transfer keluar':m.type==='transfer_in'?'Transfer masuk':m.type==='adjustment'?'Penyesuaian':delta<0?'Keluar':'Masuk'}</span></td><td>${delta>0?'+':''}${qty(delta)}</td><td>${esc(m.notes||'—')}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="ri-empty">Belum ada pergerakan stok.</div>';}
@@ -4844,7 +4840,7 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
   async function load(id){orgId=id;error='';try{rows=await D().taxList(id)||[]}catch(e){error=e.message||String(e);rows=[]}render();}
   function render(){const el=document.getElementById('radar-tax-root');if(!el)return;
     const total=rows.filter(x=>x.status!=='void').reduce((s,x)=>s+Number(x.tax_amount||0),0);
-    el.innerHTML=`<section class="card stack" style="gap:18px"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><span class="badge">RADAR TAX · BETA</span><h1 style="margin:8px 0 4px">Manajemen Pajak</h1><p class="muted">Register dan rekonsiliasi pajak internal organisasi.</p></div><button class="btn primary" data-tax="new">+ Catat pajak</button></div>
+    el.innerHTML=`<section class="card stack" style="gap:18px"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><span class="badge">RADAR TAX</span><h1 style="margin:8px 0 4px">Manajemen Pajak</h1><p class="muted">Register dan rekonsiliasi pajak internal organisasi.</p></div><button class="btn primary" data-tax="new">+ Catat pajak</button></div>
       <div class="notice info">Versi awal ini untuk pencatatan internal. Belum menerbitkan faktur pajak resmi atau mengirim SPT ke DJP.</div>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px"><div class="card"><div class="muted">Jumlah catatan</div><strong style="font-size:24px">${rows.length}</strong></div><div class="card"><div class="muted">Nilai pajak tercatat</div><strong style="font-size:20px">${money(total)}</strong></div><div class="card"><div class="muted">Menunggu proses</div><strong style="font-size:24px">${rows.filter(x=>['draft','review'].includes(x.status)).length}</strong></div></div>
       ${error?`<div class="notice warn">Gagal memuat data: ${esc(error)}. Pastikan migration Radar Tax sudah dijalankan.</div>`:''}
@@ -5104,25 +5100,30 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     return `<section class="card stack"><span class="badge warn">GAGAL MEMUAT ORGANISASI</span><h1>Homepage belum dapat dibuka</h1><p class="muted">Data organisasi gagal dibaca dari Supabase. Ini bukan berarti Anda belum memiliki organisasi. Jangan membuat organisasi baru sebelum koneksi berhasil.</p><p class="faint" style="font-size:.82rem">${esc(st.orgLoadError || 'Kesalahan koneksi atau izin baca.')}</p><button class="btn primary" data-act="retry-org-load">Coba muat ulang</button></section>`;
   }
 
-  function productTile(p) {
-    // Hanya dua status: Aktif (termasuk paket organisasi) dan Tidak aktif (di luar paket / belum tersedia).
-    const s = productState(p.key), planned = s === 'planned';
-    const active = s === 'available';
-    const status = active ? '<span class="badge live">Aktif</span>' : '<span class="badge off" style="color:#a3aab8;border-color:#343844;background:#252832">Tidak aktif</span>';
+  function productTile(p, opts) {
+    // Dua status saja: Aktif / Tidak aktif. Tata letak sama dengan kartu Radar Nota:
+    // ikon + status di atas, nama + deskripsi, lalu label akses di kiri dan Detail di kanan bawah.
+    const s = productState(p.key), planned = s === 'planned', active = s === 'available';
+    const offBadge = 'style="color:#a3aab8;border-color:#343844;background:#252832"';
+    const status = active ? '<span class="badge live">Aktif</span>' : `<span class="badge off" ${offBadge}>Tidak aktif</span>`;
+    let access = '';
+    if (isMasterAdmin()) access = active ? '<span class="badge vio">Akses Master Admin</span>' : '';
+    else if (s === 'locked') access = `<span class="badge warn">${st.ent.unknown ? 'Paket belum terbaca' : 'Perlu paket ' + esc(planNameOf(E.minPlanFor({ product: p.key })))}</span>`;
+    else if (active) access = '<span class="badge plan">Termasuk paket Anda</span>';
     let act;
     if (planned) act = isMasterAdmin() ? '' : `data-act="open-product" data-key="${p.key}"`;
-    else if (s === 'available') {
+    else if (active) {
       if (p.key === 'nota') act = 'data-act="open-nota"';
       else if (p.key === 'inventory') act = 'data-act="open-inventory"';
       else if (['accounting', 'expense', 'pos', 'tax'].includes(p.key)) act = `data-act="nav" data-page="${p.key}"`;
       else act = `data-act="open-product" data-key="${p.key}"`;
     } else act = 'data-act="nav" data-page="billing"';
     const dis = planned && isMasterAdmin();
-    const offStyle = active ? '' : 'style="background:#252832;color:#a3aab8;border:1px solid #343844"';
-    const cta = `<button class="btn sm ${active ? 'primary' : 'detail-off'}" ${offStyle} ${act} ${dis ? 'disabled aria-disabled="true"' : ''}>Detail</button>`;
-    return `<article class="card ptile ${active ? '' : 'inactive'}" style="display:flex;flex-direction:row;align-items:center;gap:12px"><span class="picon" style="flex:none">${icon(p.key)}</span>
-      <div class="pinfo" style="flex:1;min-width:0"><h3 style="font-size:1rem">${esc(p.name)}</h3><p class="muted" style="font-size:.85rem;margin-top:4px">${esc(p.tagline)}</p></div>
-      <div class="pside" style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:10px">${status}${cta}</div></article>`;
+    const btnStyle = 'margin-left:auto' + (active ? '' : ';background:#252832;color:#a3aab8;border:1px solid #343844');
+    const cta = `<button class="btn sm ${active ? 'primary' : 'detail-off'}" style="${btnStyle}" ${act} ${dis ? 'disabled aria-disabled="true"' : ''}>Detail</button>`;
+    return `<article class="card ptile" style="display:flex;flex-direction:column;gap:12px;height:100%"><div class="row between"><span class="picon">${icon(p.key)}</span>${status}</div>
+      <div><h3>${esc(p.name)}</h3><p class="muted" style="font-size:.9rem;margin-top:4px">${esc(p.tagline)}</p></div>
+      <div class="tag row wrap between" style="gap:8px;margin-top:auto">${opts && opts.hideAccess ? '' : access}${cta}</div></article>`;
   }
 
   function dashboardView() {
@@ -5153,7 +5154,7 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
       <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${isMasterAdmin() ? 'tanpa batas' : ent.unknown ? 'belum terbaca' : fmtN(ent.limits.users)}</div></div>
     </div>
     <section><div class="row between" style="margin-bottom:10px"><h2>${isMasterAdmin() ? 'Seluruh produk RADAR' : 'Produk dalam paket Anda'}</h2><button class="btn ghost sm" data-act="nav" data-page="catalog">Semua produk</button></div>
-      <div class="grid g3">${mine.map(p => productTile(p)).join('')}</div></section>
+      <div class="grid g3">${mine.map(p => productTile(p, { hideAccess: true })).join('')}</div></section>
     <div class="grid g2"><section class="card"><h2 style="margin-bottom:12px">Penggunaan</h2><div class="stack" style="gap:16px">${meterHtml}</div><p class="faint" style="font-size:.78rem;margin-top:12px">${D.mode === 'mock' ? 'Angka transaksi dan penyimpanan adalah data contoh.' : 'Pemakaian transaksi dan penyimpanan belum dihitung oleh sistem.'}</p></section>${audit}</div>
     </div>`;
   }
@@ -5232,7 +5233,7 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     else if (p.key === 'accounting') body = `<p class="muted">RADAR Accounting untuk akun, periode, jurnal, dan buku besar.</p><button class="btn primary block" data-act="nav" data-page="accounting" style="margin-top:14px">Buka Accounting</button>`;
     else if (p.key === 'expense') body = `<p class="muted">RADAR Expense untuk pencatatan pengeluaran operasional. Versi ini masih lokal.</p><button class="btn primary block" data-act="nav" data-page="expense" style="margin-top:14px">Buka Pengeluaran</button>`;
     else if (p.key === 'pos') body = `<p class="muted">RADAR POS untuk kasir, register, shift, pembayaran, dan integrasi stok.</p><button class="btn primary block" data-act="nav" data-page="pos" style="margin-top:14px">Buka Radar POS</button>`;
-    else if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional beta untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
+    else if (p.key === 'inventory') body = `<p class="muted">RADAR Inventory sudah memiliki modul operasional untuk master barang, stok, gudang, dan kartu stok.</p><button class="btn primary block" data-act="open-inventory" style="margin-top:14px">Buka RADAR Inventory</button>`;
     else if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
