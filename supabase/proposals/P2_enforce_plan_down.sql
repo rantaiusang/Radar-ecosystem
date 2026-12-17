@@ -1,0 +1,15 @@
+begin;
+drop trigger if exists accounting_accounts_plan_guard on eco.accounting_accounts;
+drop trigger if exists accounting_periods_plan_guard on eco.accounting_periods;
+drop trigger if exists accounting_journals_plan_guard on eco.accounting_journals;
+drop trigger if exists accounting_journal_lines_plan_guard on eco.accounting_journal_lines;
+drop trigger if exists expense_categories_plan_guard on eco.expense_categories;
+drop trigger if exists expense_vendors_plan_guard on eco.expense_vendors;
+drop trigger if exists expense_transactions_plan_guard on eco.expense_transactions;
+drop trigger if exists expense_budgets_plan_guard on eco.expense_budgets;
+drop trigger if exists expense_recurring_plan_guard on eco.expense_recurring;
+drop trigger if exists expense_settings_plan_guard on eco.expense_settings;
+drop trigger if exists tax_records_plan_guard on eco.tax_records;
+drop trigger if exists tax_configurations_plan_guard on eco.tax_configurations;
+drop function if exists eco.guard_product();
+commit;
