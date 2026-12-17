@@ -2050,7 +2050,7 @@ window.RADAR_CONFIG = Object.freeze({
     const t = TYPES[type] || TYPES.nota;
     const key = Object.keys(TYPES).find(k => TYPES[k] === t);
     return { id: uid(), type: key, number: '', date: today || todayISO(), dueDate: '', customer: { name: '', address: '', phone: '' },
-      items: [{ name: '', qty: 1, unit: '', price: 0 }], discount: { type: 'amount', value: 0 }, charges: [],
+      items: [{ name: '', qty: '', unit: '', price: 0 }], discount: { type: 'amount', value: 0 }, charges: [],
       status: key === 'invoice' ? 'belum' : 'lunas', paid: 0, method: 'Tunai', notes: '', forPayment: '' };
   }
   /** Salinan untuk dokumen baru: tanpa nomor, tanggal hari ini. */
@@ -2415,7 +2415,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
   function formView() {
     const d = S.draft, t = TYPES[d.type], c = calc(d), D = S.data;
     const itemRows = d.items.map((it, i) => `<div class="nota-item${t.hasPrice ? '' : ' no-price'}"><div class="field" style="grid-area:n"><label class="sr" for="it-n${i}">Nama barang ${i + 1}</label>${inp(`items.${i}.name`, it.name, { id: 'it-n' + i, list: 'nota-items', look: 1, ph: 'Nama barang / jasa' })}</div>
-      <div class="field" style="grid-area:q">${inp(`items.${i}.qty`, it.qty, { t: 'dec', mode: 'decimal', al: 'Jumlah', ph: 'Jml' })}</div><div class="field" style="grid-area:u">${unitSelect(`items.${i}.unit`, it.unit)}</div>
+      <div class="field" style="grid-area:q">${inp(`items.${i}.qty`, it.qty || '', { t: 'dec', mode: 'decimal', al: 'Jumlah', ph: 'Jml' })}</div><div class="field" style="grid-area:u">${unitSelect(`items.${i}.unit`, it.unit)}</div>
       ${t.hasPrice ? `<div class="field" style="grid-area:p">${inp(`items.${i}.price`, it.price || '', { t: 'money', al: 'Harga satuan', ph: 'Harga' })}</div><div class="nota-line mono" style="grid-area:s" data-line="${i}">${fmtRp(c.lines[i] ? c.lines[i].amount : 0)}</div>` : ''}
       <button class="btn ghost danger sm" style="grid-area:x" data-n="rm-item" data-i="${i}" aria-label="Hapus baris ${i + 1}" ${d.items.length < 2 ? 'disabled' : ''}>✕</button></div>`).join('');
     const charges = (d.charges || []).map((ch, i) => `<div class="row" style="gap:8px"><div class="field" style="flex:1">${inp(`charges.${i}.label`, ch.label, { al: 'Nama biaya', ph: 'Mis. ongkir' })}</div><div class="field" style="width:140px">${inp(`charges.${i}.amount`, ch.amount || '', { t: 'money', al: 'Nominal biaya', ph: 'Rp' })}</div><button class="btn ghost danger sm" data-n="rm-charge" data-i="${i}" aria-label="Hapus biaya">✕</button></div>`).join('');
@@ -2449,7 +2449,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
     }
     if (!S.draft) return `<div class="stack" style="gap:14px"><h2>Pilih jenis dokumen</h2><div class="grid g4">${typeCards()}</div></div>`;
     const tabs = `<div class="tabs" role="tablist"><button role="tab" aria-selected="${S.step === 'isi'}" data-n="step" data-s="isi">Isi dokumen</button><button role="tab" aria-selected="${S.step === 'preview'}" data-n="step" data-s="preview">Preview</button></div>`;
-    if (S.step === 'preview') return `${tabs}<div class="stack" style="gap:14px"><div class="paper-wrap">${renderDocument(cleanDoc(S.draft), S.data.profile)}</div>${actionBar(S.draft)}</div>`;
+    if (S.step === 'preview') return `${tabs}<div class="stack" style="gap:14px"><div class="row between"><span class="muted" style="font-size:.85rem">Pratinjau dokumen</span><button class="btn ghost sm" data-n="close-preview" aria-label="Tutup preview" title="Tutup preview">✕ Tutup</button></div><div class="paper-wrap">${renderDocument(cleanDoc(S.draft), S.data.profile)}</div>${actionBar(S.draft)}</div>`;
     return tabs + formView();
   }
 
@@ -2604,6 +2604,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
       sub: () => { S.sub = q('s'); S.viewing = null; rerender(); },
       start: () => startDraft(q('type')),
       step: () => { if (q('s') === 'preview' && !checkDraft()) { S.step = 'isi'; return rerender(); } S.errors = []; S.step = q('s'); rerender(); },
+      'close-preview': () => { S.step = 'isi'; rerender(); },
       preview: () => { if (!checkDraft()) return rerender(); S.step = 'preview'; rerender(); },
       print: () => doPrint('draft'),
       'print-view': () => doPrint('view'),
@@ -2616,7 +2617,7 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
       'copy-sql': () => copyText(AUDIT_SQL, 'SQL audit (baca saja) disalin'),
       save: () => saveCloud(),
       discard: () => { S.editId = null; S.draft = null; S.errors = []; persist(); rerender(); },
-      'add-item': () => { S.draft.items.push({ name: '', qty: 1, unit: '', price: 0 }); persist(); rerender(); },
+      'add-item': () => { S.draft.items.push({ name: '', qty: '', unit: '', price: 0 }); persist(); rerender(); },
       'rm-item': () => { S.draft.items.splice(+q('i'), 1); persist(); rerender(); },
       'add-charge': () => { (S.draft.charges = S.draft.charges || []).push({ label: '', amount: 0 }); persist(); rerender(); },
       'rm-charge': () => { S.draft.charges.splice(+q('i'), 1); persist(); rerender(); },
