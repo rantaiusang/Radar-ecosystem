@@ -182,3 +182,68 @@ table.t tr:last-child td{border-bottom:0}
 
 /* Auth links */
 .link-btn{border:0;background:none;color:var(--cyan);padding:8px 2px;cursor:pointer;font:inherit;font-weight:600}.link-btn:hover{text-decoration:underline}
+
+/* Radar Nota: baris barang dan jasa (grid, garis pemisah antarbaris) */
+.nota-item{display:grid;gap:10px;align-items:center;padding:16px 0;border-top:1px solid var(--line);min-width:0;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 44px;
+  grid-template-areas:"n n n x" "q u u u" "p p s s"}
+.nota-item.no-price{grid-template-areas:"n n n x" "q u u u"}
+.nota-item>*{min-width:0}
+.nota-item .btn{padding:0;width:44px}
+.nota-line{text-align:right;font-weight:600;padding-right:2px;overflow-wrap:anywhere}
+@media(min-width:720px){
+  .nota-item{grid-template-columns:minmax(0,1fr) 90px 150px 150px 140px 44px;grid-template-areas:"n q u p s x"}
+  .nota-item.no-price{grid-template-columns:minmax(0,1fr) 90px 150px 44px;grid-template-areas:"n q u x"}
+}
+
+/* Radar Nota: tombol aksi, kertas dokumen (preview) dan cetak / simpan PDF */
+.nota-actions{gap:8px}
+.paper-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:var(--r);min-width:0}
+.doc{background:#fff;color:#1a1d29;border-radius:12px;padding:28px;font-size:.88rem;line-height:1.5;min-width:0;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.doc *{box-sizing:border-box}
+.doc-head{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-bottom:16px;border-bottom:2px solid #1a1d29}
+.doc-biz strong{font-size:1.1rem}
+.doc-biz div,.doc-title div{color:#4a5068}
+.doc-title{text-align:right;margin-left:auto}
+.doc-title h2{font-size:1.4rem;letter-spacing:.04em;color:#1a1d29}
+.doc-no{font-family:var(--mono);font-weight:700;color:#1a1d29!important;margin-top:2px}
+.doc-due{color:#b4232c!important}
+.doc-meta{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin:16px 0}
+.doc-meta span,.doc-kw span{display:block;font-size:.75rem;color:#6b7188;text-transform:uppercase;letter-spacing:.05em}
+.doc-meta strong{font-size:1rem}
+.doc-meta div div{color:#4a5068}
+.doc-stamp{border:2px solid currentColor;border-radius:8px;padding:4px 12px;font-weight:700;text-transform:uppercase;font-size:.78rem;letter-spacing:.06em;transform:rotate(-4deg);white-space:nowrap}
+.doc-stamp.lunas{color:#12805c}.doc-stamp.sebagian{color:#a86a00}.doc-stamp.belum{color:#b4232c}
+.doc-items{width:100%;border-collapse:collapse;margin:8px 0 12px}
+.doc-items th{background:#eef0f6;text-align:left;font-size:.74rem;text-transform:uppercase;letter-spacing:.04em;color:#4a5068;padding:8px 10px}
+.doc-items td{padding:9px 10px;border-bottom:1px solid #dfe2ec;vertical-align:top;overflow-wrap:anywhere}
+.doc .r{text-align:right;white-space:nowrap}
+.doc-totals{margin-left:auto;min-width:min(100%,280px);border-collapse:collapse}
+.doc-totals td{padding:5px 10px}
+.doc-totals tr.grand td{border-top:2px solid #1a1d29;font-weight:700;font-size:1.05rem;padding-top:8px}
+.doc-totals tr.due td{color:#b4232c;font-weight:700}
+.doc-kw{display:grid;gap:10px;margin:14px 0;padding:14px;background:#f5f6fa;border-radius:10px}
+.doc-kw strong,.doc-kw em{font-size:1rem}
+.doc-amount{display:inline-block;margin:14px 0 4px;padding:8px 16px;border:2px solid #1a1d29;border-radius:8px;font-size:1.3rem;font-weight:700;font-family:var(--mono)}
+.doc-notes{margin-top:12px;font-size:.82rem;color:#4a5068}
+.doc-sign{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:28px;text-align:center}
+.doc-sign span{display:block;color:#4a5068}
+.doc-sign i{display:block;height:64px;border-bottom:1px solid #1a1d29;margin:0 12px 6px}
+.doc-foot{margin-top:24px;padding-top:10px;border-top:1px solid #dfe2ec;text-align:center;font-size:.78rem;color:#6b7188}
+@media(max-width:599px){
+  .doc{padding:16px;font-size:.82rem}
+  .doc-title{text-align:left;margin-left:0}
+  .doc-items{font-size:.76rem}.doc-items th{font-size:.62rem;letter-spacing:0}.doc-items th,.doc-items td{padding:6px 4px}
+  .doc-sign{gap:12px}.doc-sign i{margin:0 4px 6px}
+}
+#nota-print{display:none}
+@media print{
+  @page{size:A4;margin:14mm}
+  body.printing{background:#fff!important;color:#000}
+  body.printing::before,body.printing::after{display:none}
+  body.printing>*:not(#nota-print){display:none!important}
+  body.printing #nota-print{display:block}
+  body.printing .doc{box-shadow:none;border-radius:0;padding:0;font-size:11pt}
+  body.printing .doc-items tr,body.printing .doc-sign,body.printing .doc-totals{break-inside:avoid}
+  body.printing .doc-stamp,body.printing .doc-items th,body.printing .doc-kw{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
