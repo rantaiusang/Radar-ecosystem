@@ -52,9 +52,11 @@
      Master Admin melihat SELURUH katalog, tetapi status produk tetap dihormati:
      produk planned tetap planned (belum tersedia), beta tetap beta. Pelanggan biasa tetap mengikuti paket. */
   const isMasterAdmin = () => !!(st.user && st.user.isMasterAdmin);
+  // Produk berstatus planned yang tetap dibuka untuk Master Admin (modulnya sudah ada).
+  const MASTER_OPEN = ['sign'];
   const productState = key => {
     const p = E.getProduct(key);
-    if (isMasterAdmin() && p) return p.status === 'planned' ? 'planned' : 'available';
+    if (isMasterAdmin() && p) return p.status === 'planned' && !MASTER_OPEN.includes(key) ? 'planned' : 'available';
     return E.productState(st.ent, key);
   };
   // Master Admin melewati batas fitur dan kuota paket (tampilan). Penegakan sebenarnya tetap di server (RLS).
@@ -243,8 +245,8 @@
   function productTile(p) {
     // Hanya dua status: Aktif (termasuk paket organisasi) dan Tidak aktif (di luar paket / belum tersedia).
     const s = productState(p.key), planned = s === 'planned';
-    const active = !planned && E.productState(st.ent, p.key) === 'available';
-    const status = active ? '<span class="badge live">Aktif</span>' : '<span class="badge off">Tidak aktif</span>';
+    const active = s === 'available';
+    const status = active ? '<span class="badge live">Aktif</span>' : '<span class="badge off" style="color:#a3aab8;border-color:#343844;background:#252832">Tidak aktif</span>';
     let act;
     if (planned) act = isMasterAdmin() ? '' : `data-act="open-product" data-key="${p.key}"`;
     else if (s === 'available') {
@@ -254,10 +256,11 @@
       else act = `data-act="open-product" data-key="${p.key}"`;
     } else act = 'data-act="nav" data-page="billing"';
     const dis = planned && isMasterAdmin();
-    const cta = `<button class="btn sm ${active ? 'primary' : 'detail-off'}" ${act} ${dis ? 'disabled aria-disabled="true"' : ''}>Detail</button>`;
-    return `<article class="card ptile ${active ? '' : 'inactive'}"><span class="picon">${icon(p.key)}</span>
-      <div class="pinfo"><h3>${esc(p.name)}</h3><p class="muted">${esc(p.tagline)}</p></div>
-      <div class="pside">${status}${cta}</div></article>`;
+    const offStyle = active ? '' : 'style="background:#252832;color:#a3aab8;border:1px solid #343844"';
+    const cta = `<button class="btn sm ${active ? 'primary' : 'detail-off'}" ${offStyle} ${act} ${dis ? 'disabled aria-disabled="true"' : ''}>Detail</button>`;
+    return `<article class="card ptile ${active ? '' : 'inactive'}" style="display:flex;flex-direction:row;align-items:center;gap:12px"><span class="picon" style="flex:none">${icon(p.key)}</span>
+      <div class="pinfo" style="flex:1;min-width:0"><h3 style="font-size:1rem">${esc(p.name)}</h3><p class="muted" style="font-size:.85rem;margin-top:4px">${esc(p.tagline)}</p></div>
+      <div class="pside" style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:10px">${status}${cta}</div></article>`;
   }
 
   function dashboardView() {
@@ -371,6 +374,7 @@
     else if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
+    else if (p.key === 'sign' && isMasterAdmin()) body = `<p class="muted">RADAR Sign untuk dokumen digital dan alur persetujuan. Dibuka melalui akses Master Admin.</p>`;
     else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan (Tahap ${p.stage}) dan belum dapat dipakai.</p>`;
     return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'live' : 'off'}">${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'Aktif' : 'Tidak aktif'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
       <div style="margin-top:16px">${body}</div>
