@@ -116,10 +116,16 @@ p{margin:0}
 .between{justify-content:space-between}
 .stack{display:flex;flex-direction:column;gap:10px}
 .avatar{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.85rem;background:var(--surface2);border:1px solid var(--line2)}
-.ptile{display:flex;flex-direction:column;gap:12px;height:100%}
+.ptile{display:flex;flex-direction:row;align-items:center;gap:12px;height:100%}
+.ptile .pinfo{flex:1;min-width:0}
+.ptile .pinfo h3{font-size:1rem}
+.ptile .pinfo p{font-size:.85rem;margin-top:4px}
+.ptile .picon{flex:none}
+.ptile .pside{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.badge.off{color:#a3aab8;border-color:#343844;background:#252832}
+.btn.detail-off{background:#252832;color:#a3aab8;border:1px solid #343844}
 .picon{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(61,217,245,.18),rgba(139,108,255,.18));border:1px solid var(--line2)}
 .picon svg{width:22px;height:22px;color:var(--cyan)}
-.ptile .tag{margin-top:auto}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;margin-bottom:16px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:none;min-height:40px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--muted);cursor:pointer}
@@ -607,26 +613,61 @@ window.RADAR_CONFIG = Object.freeze({
     // MASTER ADMIN
     // ==========================================
 
-    async function isMasterAdmin(u) {
-      if (!u || !u.id) return false;
+    // Hasil pemeriksaan role disimpan singkat per user agar satu refresh tidak mengulang query,
+    // dan HANYA hasil yang berhasil dibaca yang disimpan. Galat tidak pernah di-cache.
+    const ADMIN_TTL_MS = 60 * 1000;
+    let adminCache = null;     // { id, value, at }
+    let adminInflight = null;  // { id, promise }
 
-      try {
-        const r = await sb.from('admin_roles')
-          .select('role')
-          .eq('user_id', u.id)
-          .eq('role', 'master_admin')
-          .maybeSingle();
+    function clearAdminCache() { adminCache = null; adminInflight = null; }
 
-        if (r && r.error) return false;
-
-        return !!(
-          r &&
-          r.data &&
-          r.data.role === 'master_admin'
-        );
-      } catch (e) {
-        return false;
+    async function queryAdminRole(userId) {
+      // Satu percobaan ulang untuk galat jaringan sementara. Galat izin/skema tidak diulang.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let r;
+        try {
+          r = await sb.from('admin_roles')
+            .select('role')
+            .eq('user_id', userId)
+            .eq('role', 'master_admin')
+            .maybeSingle();
+        } catch (e) {
+          if (attempt === 0) continue;
+          return { value: false, error: (e && e.message) || String(e) };
+        }
+        if (r && r.error) {
+          const transient = /failed to fetch|networkerror|load failed|timeout/i.test(r.error.message || '');
+          if (attempt === 0 && transient) continue;
+          return { value: false, error: r.error.message || r.error.code || 'query_admin_roles_gagal' };
+        }
+        return { value: !!(r && r.data && r.data.role === 'master_admin'), error: null };
       }
+      return { value: false, error: 'query_admin_roles_gagal' };
+    }
+
+    // { value: boolean, error: string|null }
+    // error != null berarti role TIDAK DAPAT DIPERIKSA; itu berbeda dengan "bukan Master Admin".
+    async function masterAdminStatus(u) {
+      if (!u || !u.id) return { value: false, error: null };
+      if (adminCache && adminCache.id === u.id && Date.now() - adminCache.at < ADMIN_TTL_MS) {
+        return { value: adminCache.value, error: null };
+      }
+      if (adminInflight && adminInflight.id === u.id) return adminInflight.promise;
+      const id = u.id;
+      const promise = queryAdminRole(id).then(res => {
+        if (!res.error) adminCache = { id, value: res.value, at: Date.now() };
+        return res;
+      }).finally(() => { if (adminInflight && adminInflight.promise === promise) adminInflight = null; });
+      adminInflight = { id, promise };
+      return promise;
+    }
+
+    // Untuk keputusan yang menentukan jalur tulis: galat TIDAK dianggap admin (aman),
+    // tetapi dicatat ke console agar tidak diam-diam.
+    async function isMasterAdmin(u) {
+      const r = await masterAdminStatus(u);
+      if (r.error && root.console) root.console.warn('[RADAR] Role Master Admin tidak dapat diperiksa:', r.error);
+      return r.value;
     }
 
     async function enrichedUser(u) {
@@ -634,7 +675,10 @@ window.RADAR_CONFIG = Object.freeze({
 
       if (!v) return null;
 
-      v.isMasterAdmin = await isMasterAdmin(u);
+      const r = await masterAdminStatus(u);
+      v.isMasterAdmin = r.value;
+      // Diisi hanya bila query admin_roles gagal, supaya UI bisa menampilkan pesan yang jelas.
+      v.masterAdminError = r.error || null;
 
       return v;
     }
@@ -822,6 +866,7 @@ window.RADAR_CONFIG = Object.freeze({
         if (!sb.auth.onAuthStateChange) return;
         // setTimeout: supabase-js melarang memanggil API auth langsung di dalam callback.
         sb.auth.onAuthStateChange((event, session) => {
+          clearAdminCache();
           setTimeout(() => handler(event, session && session.user ? session.user.id : null), 0);
         });
       },
@@ -878,6 +923,7 @@ window.RADAR_CONFIG = Object.freeze({
       },
 
       async signOut() {
+        clearAdminCache();
         ok(await sb.auth.signOut());
         notaClouds.clear();
       },
@@ -933,12 +979,14 @@ window.RADAR_CONFIG = Object.freeze({
         // oleh RLS. Jika query ini gagal/kosong, membership aktif di atas tetap
         // dipakai; kegagalan query tambahan tidak boleh mengosongkan homepage.
         if (admin) {
+          let listError = null;
           try {
             const visible = await eco()
               .from('organizations')
               .select('id, name, segment')
               .order('name', { ascending: true });
-            if (!visible.error && Array.isArray(visible.data)) {
+            if (visible.error) listError = visible.error.message || visible.error.code || 'query_organizations_gagal';
+            else if (Array.isArray(visible.data)) {
               visible.data.forEach(o => {
                 if (!byId.has(o.id)) byId.set(o.id, {
                   id: o.id, name: o.name, segment: o.segment,
@@ -946,7 +994,12 @@ window.RADAR_CONFIG = Object.freeze({
                 });
               });
             }
-          } catch (_) { /* daftar membership tetap dipakai */ }
+          } catch (e) { listError = (e && e.message) || String(e); }
+          // Membership tetap dipakai bila ada. Tetapi bila tidak ada satu pun organisasi DAN
+          // daftar lintas organisasi gagal dibaca, itu galat, bukan "belum punya organisasi".
+          if (listError && !byId.size) {
+            throw new Error('Master Admin terdeteksi, tetapi daftar organisasi tidak dapat dibaca: ' + listError);
+          }
         }
 
         return Array.from(byId.values()).sort((a, b) =>
@@ -4849,7 +4902,27 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     overlay: null, toast: null, onbDismissed: false, notaPreview: null, authMode: 'login', authBusy: false };
   try { st.onbDismissed = localStorage.getItem('radar.onb.dismiss') === '1'; } catch (e) { /* abaikan */ }
 
-  const can = p => !!st.org && E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
+  const can = p => {
+    if (!st.org) return false;
+    // Master Admin: akses lintas role organisasi. Perubahan paket pelanggan tetap tidak dilakukan dari portal.
+    if (st.user && st.user.isMasterAdmin) return p !== 'billing.manage';
+    return E.can(st.org.role, p) && !(st.org.legacy_only && p !== 'org.read');
+  };
+
+  /* ---------- Master Admin ----------
+     Identitas berasal dari adapter (public.admin_roles lewat RLS, berdasarkan auth.uid()), bukan dari email/localStorage.
+     Master Admin melihat SELURUH katalog, tetapi status produk tetap dihormati:
+     produk planned tetap planned (belum tersedia), beta tetap beta. Pelanggan biasa tetap mengikuti paket. */
+  const isMasterAdmin = () => !!(st.user && st.user.isMasterAdmin);
+  const productState = key => {
+    const p = E.getProduct(key);
+    if (isMasterAdmin() && p) return p.status === 'planned' ? 'planned' : 'available';
+    return E.productState(st.ent, key);
+  };
+  // Master Admin melewati batas fitur dan kuota paket (tampilan). Penegakan sebenarnya tetap di server (RLS).
+  const hasFeature = key => isMasterAdmin() || E.hasFeature(st.ent, key);
+  const planLimit = key => isMasterAdmin() ? null : st.ent.limits[key];
+  const orgRoleLabel = o => isMasterAdmin() ? 'Master Admin' : roleName(o && o.role);
 
   /* ---------- label paket: satu sumber untuk semua halaman ---------- */
   const STATUS_TEXT = { active: 'Aktif', trialing: 'Masa uji coba', past_due: 'Pembayaran tertunda', canceled: 'Dibatalkan', expired: 'Kedaluwarsa' };
@@ -4922,7 +4995,7 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     else if (ent.downgraded) n.push({ lvl: 'bad', t: 'Langganan tidak aktif', d: `Hak akses diturunkan ke paket Free karena langganan ${planNameOf(sub.plan_key)} berstatus ${statusText().toLowerCase()}.` });
     else if (sub.status === 'past_due') n.push({ lvl: 'warn', t: 'Pembayaran tertunda', d: `Masa tenggang ${E.GRACE_DAYS} hari berjalan. Selesaikan pembayaran agar paket tidak turun ke Free.` });
     else if (left !== null && left <= 14 && left >= 0) n.push({ lvl: 'warn', t: sub.status === 'trialing' ? 'Masa uji coba segera berakhir' : 'Langganan segera berakhir', d: `Berakhir ${left === 0 ? 'hari ini' : 'dalam ' + left + ' hari'} (${fmtDate(sub.current_period_end)}).` });
-    const lim = ent.limits.users;
+    const lim = planLimit('users');
     if (lim !== null && usedUsers() / lim >= .8) n.push({ lvl: 'warn', t: usedUsers() >= lim ? 'Batas pengguna tercapai' : 'Batas pengguna hampir tercapai', d: `${usedUsers()} dari ${lim} pengguna terpakai.` });
     const inv = o.members.filter(m => m.status === 'invited').length;
     if (inv) n.push({ lvl: 'info', t: `${inv} undangan belum diterima`, d: 'Anggota akan aktif setelah menerima undangan.' });
@@ -4963,6 +5036,12 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     mountActiveModule();
   }
 
+  // Query admin_roles gagal ≠ bukan Master Admin. Beri tahu jelas, jangan diam-diam turun ke akun biasa.
+  function adminCheckBanner() {
+    if (!st.user || !st.user.masterAdminError) return '';
+    return `<div class="notice warn" role="alert" style="margin-bottom:14px"><strong>Status Master Admin belum dapat diperiksa.</strong> Untuk sementara akun diperlakukan sebagai pengguna biasa. Penyebab: ${esc(st.user.masterAdminError)} <button class="btn sm" data-act="retry-admin" style="margin-left:8px">Periksa ulang</button></div>`;
+  }
+
   function shell(content) {
     const nav = NAV(), n = st.org ? notifications().length : 0;
     const side = nav.map(([k, l, i]) => `<button class="nav" data-act="nav" data-page="${k}" ${st.page === k ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></button>`).join('');
@@ -4980,7 +5059,7 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
           <button class="iconbtn" data-act="open-search" aria-label="Cari (Ctrl+K)">${icon('search')}</button>
           <button class="iconbtn" data-act="open-notif" aria-label="Notifikasi${n ? ', ' + n + ' baru' : ''}">${icon('bell')}${n ? '<span class="dot"></span>' : ''}</button>
         </header>
-        <main id="page" tabindex="-1">${content}</main></div></div>
+        <main id="page" tabindex="-1">${adminCheckBanner()}${content}</main></div></div>
       <nav class="bottom" aria-label="Navigasi utama">${bot}</nav></div>`;
   }
 
@@ -5016,42 +5095,40 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
   }
 
   function emptyOrgView() {
-    return `<div class="page-head"><div><h1>Selamat datang</h1><p>Akun ini belum memiliki organisasi aktif.</p></div></div>${createOrgForm()}`;
+    return `<div class="page-head"><div><h1>Selamat datang</h1><p>Akun ini belum memiliki organisasi aktif.</p></div></div>${isMasterAdmin() ? '<div class="notice info" style="margin-bottom:14px">Akun Anda Master Admin, tetapi belum ada organisasi yang terlihat (daftar organisasi berhasil dibaca dan kosong).</div>' : ''}${createOrgForm()}`;
   }
 
   function orgLoadErrorView() {
     return `<section class="card stack"><span class="badge warn">GAGAL MEMUAT ORGANISASI</span><h1>Homepage belum dapat dibuka</h1><p class="muted">Data organisasi gagal dibaca dari Supabase. Ini bukan berarti Anda belum memiliki organisasi. Jangan membuat organisasi baru sebelum koneksi berhasil.</p><p class="faint" style="font-size:.82rem">${esc(st.orgLoadError || 'Kesalahan koneksi atau izin baca.')}</p><button class="btn primary" data-act="retry-org-load">Coba muat ulang</button></section>`;
   }
 
-  function productTile(p, opts) {
-    const s = E.productState(st.ent, p.key), inWl = st.org.waitlist.includes(p.key), need = E.minPlanFor({ product: p.key });
-    const status = p.status === 'live' ? '<span class="badge live">Aktif</span>' : p.status === 'beta' ? '<span class="badge vio">Beta</span>' : '<span class="badge">Direncanakan · Tahap ' + p.stage + '</span>';
-    const access = s === 'locked' ? `<span class="badge warn">${st.ent.unknown ? 'Paket belum terbaca' : 'Perlu paket ' + esc(planNameOf(need))}</span>` : '<span class="badge plan">Termasuk paket Anda</span>';
-    let cta;
-    if (s === 'available') {
-      // Satu CTA "Detail". Untuk produk yang sudah termasuk paket, tombol membuka modulnya.
-      if (p.key === 'nota') cta = `<button class="btn primary sm" data-act="open-nota">Detail</button>`;
-      else if (p.key === 'inventory') cta = `<button class="btn primary sm" data-act="open-inventory">Detail</button>`;
-      else if (['accounting', 'expense', 'pos', 'tax'].includes(p.key)) cta = `<button class="btn primary sm" data-act="nav" data-page="${p.key}">Detail</button>`;
-      else cta = `<button class="btn primary sm" data-act="open-product" data-key="${p.key}">Detail</button>`;
-    } else if (s === 'planned') {
-      cta = `<button class="btn sm" data-act="waitlist" data-key="${p.key}" aria-pressed="${inWl}">${inWl ? 'Terdaftar ✓' : 'Beri tahu saya'}</button>`;
-    } else {
-      // Produk di luar paket selalu memakai tombol abu-abu dan menuju halaman paket.
-      cta = `<button class="btn sm catalog-locked-detail" style="background:#252832;color:#a3aab8;border:1px solid #343844" data-act="nav" data-page="billing">Detail</button>`;
-    }
-    return `<article class="card ptile"><div class="row between"><span class="picon">${icon(p.key)}</span>${status}</div>
-      <div><h3>${esc(p.name)}</h3><p class="muted" style="font-size:.9rem;margin-top:4px">${esc(p.tagline)}</p></div>
-      <div class="tag row wrap between" style="gap:8px">${opts && opts.hideAccess ? '' : access}${cta}</div></article>`;
+  function productTile(p) {
+    // Hanya dua status: Aktif (termasuk paket organisasi) dan Tidak aktif (di luar paket / belum tersedia).
+    const s = productState(p.key), planned = s === 'planned';
+    const active = !planned && E.productState(st.ent, p.key) === 'available';
+    const status = active ? '<span class="badge live">Aktif</span>' : '<span class="badge off">Tidak aktif</span>';
+    let act;
+    if (planned) act = isMasterAdmin() ? '' : `data-act="open-product" data-key="${p.key}"`;
+    else if (s === 'available') {
+      if (p.key === 'nota') act = 'data-act="open-nota"';
+      else if (p.key === 'inventory') act = 'data-act="open-inventory"';
+      else if (['accounting', 'expense', 'pos', 'tax'].includes(p.key)) act = `data-act="nav" data-page="${p.key}"`;
+      else act = `data-act="open-product" data-key="${p.key}"`;
+    } else act = 'data-act="nav" data-page="billing"';
+    const dis = planned && isMasterAdmin();
+    const cta = `<button class="btn sm ${active ? 'primary' : 'detail-off'}" ${act} ${dis ? 'disabled aria-disabled="true"' : ''}>Detail</button>`;
+    return `<article class="card ptile ${active ? '' : 'inactive'}"><span class="picon">${icon(p.key)}</span>
+      <div class="pinfo"><h3>${esc(p.name)}</h3><p class="muted">${esc(p.tagline)}</p></div>
+      <div class="pside">${status}${cta}</div></article>`;
   }
 
   function dashboardView() {
     const o = st.org, ent = st.ent, sub = o.sub || {}, left = E.daysLeft(o.sub);
-    const mine = E.PRODUCTS.filter(p => E.productState(ent, p.key) !== 'locked');
+    const mine = E.PRODUCTS.filter(p => productState(p.key) !== 'locked');
     const avail = mine.filter(p => p.status !== 'planned').length;
-    const meters = [['Pengguna', usedUsers(), ent.limits.users, fmtN],
-      ['Transaksi bulan ini', o.usage.tx, ent.limits.tx_per_month, fmtN], ['Penyimpanan', o.usage.storage_mb, ent.limits.storage_mb, fmtMB]];
-    if (E.hasFeature(ent, 'multi_branch')) meters.push(['Cabang', Math.max(o.branches.length, 0), ent.limits.branches, fmtN]);
+    const meters = [['Pengguna', usedUsers(), planLimit('users'), fmtN],
+      ['Transaksi bulan ini', o.usage.tx, planLimit('tx_per_month'), fmtN], ['Penyimpanan', o.usage.storage_mb, planLimit('storage_mb'), fmtMB]];
+    if (hasFeature('multi_branch')) meters.push(['Cabang', Math.max(o.branches.length, 0), planLimit('branches'), fmtN]);
     const meterHtml = meters.map(([l, u, lim, f]) => {
       // Produksi belum menghitung transaksi dan penyimpanan: jangan tampilkan angka 0 seolah hasil hitung.
       if (D.mode !== 'mock' && (l === 'Transaksi bulan ini' || l === 'Penyimpanan')) return `<div class="row between"><span>${l}</span><span class="muted">Belum dihitung</span></div>`;
@@ -5060,8 +5137,8 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     const onb = [['Buat organisasi', true], ['Undang anggota tim', o.members.length > 1], ['Pilih produk yang Anda minati', o.waitlist.length > 0]];
     const onbHtml = !st.onbDismissed && onb.some(x => !x[1]) ? `<section class="card glow"><div class="row between"><h2>Mulai dengan 3 langkah</h2><button class="btn ghost sm" data-act="dismiss-onb">Sembunyikan</button></div><div class="stack" style="margin-top:12px">${onb.map(([t, d]) => `<div class="check ${d ? 'done' : ''}"><i>${d ? '✓' : ''}</i><span>${t}</span></div>`).join('')}</div>
       <div class="row wrap" style="margin-top:14px"><button class="btn sm" data-act="nav" data-page="org">${isUmkm() ? 'Kelola tim' : 'Kelola organisasi'}</button><button class="btn sm" data-act="nav" data-page="catalog">Lihat produk</button></div></section>` : '';
-    const audit = (E.hasFeature(ent, 'audit_log') && can('audit.read')) ? `<section class="card"><h2>Aktivitas terbaru</h2>${o.audit.length ? `<div class="stack" style="margin-top:10px">${o.audit.slice(0, 5).map(a => `<div class="row between" style="font-size:.88rem"><span>${esc(a.actor)} · <span class="mono">${esc(a.action)}</span></span><span class="faint">${fmtDate(a.at)}</span></div>`).join('')}</div>` : '<p class="muted" style="margin-top:8px">Belum ada aktivitas tercatat. Tambah anggota atau ubah role untuk melihatnya di sini.</p>'}</section>` : '';
-    return `<div class="page-head"><div><h1>Halo, ${esc(st.user.name.split(' ')[0])}</h1><p>${esc(o.name)} <span class="badge vio">${E.SEGMENTS[o.segment]}</span> <span class="badge">Anda: ${esc(roleName(o.role))}</span></p></div></div>
+    const audit = (hasFeature('audit_log') && can('audit.read')) ? `<section class="card"><h2>Aktivitas terbaru</h2>${o.audit.length ? `<div class="stack" style="margin-top:10px">${o.audit.slice(0, 5).map(a => `<div class="row between" style="font-size:.88rem"><span>${esc(a.actor)} · <span class="mono">${esc(a.action)}</span></span><span class="faint">${fmtDate(a.at)}</span></div>`).join('')}</div>` : '<p class="muted" style="margin-top:8px">Belum ada aktivitas tercatat. Tambah anggota atau ubah role untuk melihatnya di sini.</p>'}</section>` : '';
+    return `<div class="page-head"><div><h1>Halo, ${esc(st.user.name.split(' ')[0])}</h1><p>${esc(o.name)} <span class="badge vio">${E.SEGMENTS[o.segment]}</span> <span class="badge">Anda: ${esc(orgRoleLabel(o))}</span></p></div></div>
     <div class="stack" style="gap:14px">
     ${ent.unknown ? '<div class="notice warn">Status paket organisasi belum dapat dibaca. Ini bukan berarti paket Anda Free. <a href="#billing">Lihat langganan</a></div>' : ''}
     ${ent.downgraded ? `<div class="notice warn">Langganan ${esc(planNameOf(sub.plan_key))} tidak aktif. Hak akses saat ini mengikuti paket Free. <a href="#billing">Lihat langganan</a></div>` : ''}
@@ -5070,10 +5147,10 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
       <div class="card kpi"><div class="label">Paket</div><div class="value gradtext">${esc(planLabel())}</div><div class="sub">Langganan: ${esc(statusText())}${premiumLine() ? '<br>' + esc(premiumLine()) : ''}</div></div>
       <div class="card kpi"><div class="label">Masa aktif</div><div class="value">${!o.sub ? '—' : left === null ? '∞' : Math.max(left, 0) + ' hari'}</div><div class="sub">${!o.sub ? 'Belum dapat dibaca' : sub.current_period_end ? 'sampai ' + fmtDate(sub.current_period_end) : 'Tanpa tanggal berakhir'}</div></div>
       <div class="card kpi"><div class="label">Produk siap pakai</div><div class="value">${avail}<span class="muted" style="font-size:1rem"> / ${E.PRODUCTS.length}</span></div><div class="sub">${mine.length - avail} dalam paket Anda sedang dikembangkan</div></div>
-      <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${ent.unknown ? 'belum terbaca' : fmtN(ent.limits.users)}</div></div>
+      <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${isMasterAdmin() ? 'tanpa batas' : ent.unknown ? 'belum terbaca' : fmtN(ent.limits.users)}</div></div>
     </div>
-    <section><div class="row between" style="margin-bottom:10px"><h2>Produk dalam paket Anda</h2><button class="btn ghost sm" data-act="nav" data-page="catalog">Semua produk</button></div>
-      <div class="grid g3">${mine.map(p => productTile(p, { hideAccess: true })).join('')}</div></section>
+    <section><div class="row between" style="margin-bottom:10px"><h2>${isMasterAdmin() ? 'Seluruh produk RADAR' : 'Produk dalam paket Anda'}</h2><button class="btn ghost sm" data-act="nav" data-page="catalog">Semua produk</button></div>
+      <div class="grid g3">${mine.map(p => productTile(p)).join('')}</div></section>
     <div class="grid g2"><section class="card"><h2 style="margin-bottom:12px">Penggunaan</h2><div class="stack" style="gap:16px">${meterHtml}</div><p class="faint" style="font-size:.78rem;margin-top:12px">${D.mode === 'mock' ? 'Angka transaksi dan penyimpanan adalah data contoh.' : 'Pemakaian transaksi dan penyimpanan belum dihitung oleh sistem.'}</p></section>${audit}</div>
     </div>`;
   }
@@ -5083,20 +5160,20 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
   }
 
   function accountingView() {
-    if (E.productState(st.ent, 'accounting') === 'locked') return `<section class="card stack"><h2>RADAR Accounting</h2><p class="muted">${esc(lockedReason('Accounting'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (productState('accounting') === 'locked') return `<section class="card stack"><h2>RADAR Accounting</h2><p class="muted">${esc(lockedReason('Accounting'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
     if (!A) return moduleUnavailable('RADAR Accounting', 'File modul accounting.js belum dimuat oleh build.');
     return `<div class="page-head"><div><span class="badge">RADAR ACCOUNTING · PRATINJAU</span><h1>Accounting</h1><p>${esc(st.org.name)} · Buku besar, jurnal, akun, dan periode akuntansi.</p><p class="faint" style="font-size:.8rem">Modul tersedia untuk pengujian internal; validasi alur dan kebijakan akses Supabase tetap diperlukan sebelum produksi.</p></div></div><div id="radar-accounting-root"><section class="card">Memuat Accounting…</section></div>`;
   }
 
   function expenseView() {
-    if (E.productState(st.ent, 'expense') === 'locked') return `<section class="card stack"><h2>RADAR Expense</h2><p class="muted">${esc(lockedReason('Pengeluaran'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (productState('expense') === 'locked') return `<section class="card stack"><h2>RADAR Expense</h2><p class="muted">${esc(lockedReason('Pengeluaran'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
     if (!X) return moduleUnavailable('RADAR Expense', 'File modul expense.js belum dimuat oleh build.');
     return `<div class="page-head"><div><span class="badge">RADAR EXPENSE</span><h1>Pengeluaran</h1><p>Kelola dan pantau pengeluaran operasional.</p></div></div>${D.mode === 'supabase' ? '' : '<div class="notice warn" style="margin-bottom:14px">Mode demo: data tersimpan di browser perangkat ini.</div>'}<div id="radar-expense-root"></div>`;
   }
 
   function posView() {
-    if (E.productState(st.ent, 'pos') === 'locked') return `<section class="card stack"><h2>RADAR POS</h2><p class="muted">${esc(lockedReason('POS'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
-    if (E.productState(st.ent, 'pos') !== 'available') return moduleUnavailable('RADAR POS', 'Modul POS masih berstatus pengembangan pada katalog produk. Menu disiapkan, tetapi transaksi belum dibuka untuk penggunaan umum.');
+    if (productState('pos') === 'locked') return `<section class="card stack"><h2>RADAR POS</h2><p class="muted">${esc(lockedReason('POS'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (productState('pos') !== 'available') return moduleUnavailable('RADAR POS', 'Modul POS masih berstatus pengembangan pada katalog produk. Menu disiapkan, tetapi transaksi belum dibuka untuk penggunaan umum.');
     if (D.mode !== 'supabase' || !window.RadarSupabaseClient) return moduleUnavailable('RADAR POS', 'POS membutuhkan koneksi Supabase aktif. Mode demo tidak dapat memproses transaksi.');
     if (!P) return moduleUnavailable('RADAR POS', 'Modul POS belum berhasil dimuat. Periksa portal/src/pos.js dan build.js.');
     return `<div class="page-head"><div><span class="badge live">RADAR POS</span><h1>Kasir</h1><p>${esc(st.org.name)} · Penjualan dan stok Inventory.</p></div></div><div id="radar-pos-root"><section class="card">Memuat Radar POS…</section></div>`;
@@ -5130,21 +5207,21 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
   }
 
   function taxView() {
-    if (E.productState(st.ent, 'tax') === 'locked') return `<div class="page-head"><div><span class="badge">RADAR TAX</span><h1>Manajemen Pajak</h1><p>Modul pajak organisasi.</p></div></div><section class="card stack"><h2>Aktifkan Radar Tax</h2><p class="muted">${esc(lockedReason('Radar Tax'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (productState('tax') === 'locked') return `<div class="page-head"><div><span class="badge">RADAR TAX</span><h1>Manajemen Pajak</h1><p>Modul pajak organisasi.</p></div></div><section class="card stack"><h2>Aktifkan Radar Tax</h2><p class="muted">${esc(lockedReason('Radar Tax'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
     return `<div id="radar-tax-root"><section class="card"><h1>Radar Tax</h1><p class="muted">Memuat pencatatan pajak…</p></section></div>`;
   }
 
   function catalogView() {
     const f = st.catFilter;
-    const list = E.PRODUCTS.filter(p => { const s = E.productState(st.ent, p.key); return f === 'all' || (f === 'mine' ? s !== 'locked' : s === 'locked'); });
-    const tabs = [['all', 'Semua'], ['mine', 'Di paket Anda'], ['locked', 'Perlu upgrade']].map(([k, l]) => `<button role="tab" aria-selected="${f === k}" data-act="cat-filter" data-f="${k}">${l}</button>`).join('');
+    const list = E.PRODUCTS.filter(p => { const s = productState(p.key); if (f === 'all') return true; if (isMasterAdmin()) return f === 'mine' ? s === 'available' : s === 'planned'; return f === 'mine' ? s !== 'locked' : s === 'locked'; });
+    const tabs = (isMasterAdmin() ? [['all', 'Semua'], ['mine', 'Siap dibuka'], ['locked', 'Belum tersedia']] : [['all', 'Semua'], ['mine', 'Di paket Anda'], ['locked', 'Perlu upgrade']]).map(([k, l]) => `<button role="tab" aria-selected="${f === k}" data-act="cat-filter" data-f="${k}">${l}</button>`).join('');
     return `<div class="page-head"><div><h1>Katalog produk</h1><p>Satu akun untuk seluruh ekosistem RADAR. Produk yang sudah termasuk paket dapat dibuka melalui Detail; produk di luar paket akan mengarahkan Anda ke pilihan langganan.</p></div></div>
     <div class="tabs" role="tablist">${tabs}</div>
     ${list.length ? `<div class="grid g3">${list.map(p => productTile(p)).join('')}</div>` : `<div class="empty"><div class="picon">${icon('grid')}</div><h3>Tidak ada produk</h3><p>Ganti filter untuk melihat produk lain.</p></div>`}`;
   }
 
   function productSheet(key) {
-    const p = E.getProduct(key), s = E.productState(st.ent, key), need = E.minPlanFor({ product: key });
+    const p = E.getProduct(key), s = productState(key), need = E.minPlanFor({ product: key });
     let body;
     if (s === 'locked') {
       body = `<p class="muted">Produk ini belum termasuk dalam paket organisasi Anda. Pilih paket yang sesuai untuk membuka akses.</p><button class="btn block catalog-locked-detail" style="background:#252832;color:#a3aab8;border:1px solid #343844" data-act="nav" data-page="billing" style="margin-top:14px">Lihat paket</button>`;
@@ -5157,13 +5234,13 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
     else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan (Tahap ${p.stage}) dan belum dapat dipakai.</p>`;
-    return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${p.status === 'live' ? 'live' : ''}">${p.status === 'live' ? 'Aktif' : p.status === 'beta' ? 'Beta' : 'Direncanakan'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
+    return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'live' : 'off'}">${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'Aktif' : 'Tidak aktif'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
       <div style="margin-top:16px">${body}</div>
-      <p class="muted" style="margin-top:14px;font-size:.88rem">Paket minimum: <strong>${esc(planNameOf(need))}</strong>. ${s === 'locked' ? 'Organisasi ini belum memilikinya.' : 'Termasuk dalam paket organisasi ini.'}</p>`;
+      <p class="muted" style="margin-top:14px;font-size:.88rem">Paket minimum: <strong>${esc(planNameOf(need))}</strong>. ${isMasterAdmin() ? (s === 'planned' ? 'Akses Master Admin tidak membuka produk yang belum tersedia.' : 'Dibuka melalui akses Master Admin; ' + (E.productState(st.ent, key) === 'locked' ? 'organisasi ini sendiri belum memilikinya.' : 'termasuk dalam paket organisasi ini.')) : s === 'locked' ? 'Organisasi ini belum memilikinya.' : 'Termasuk dalam paket organisasi ini.'}</p>`;
   }
 
   function inventoryView() {
-    if (E.productState(st.ent, 'inventory') === 'locked') return `<div class="page-head"><div><span class="badge">RADAR INVENTORY</span><h1>Inventory</h1><p>Modul ini tersedia mulai paket Professional.</p></div></div><section class="card stack"><h2>Upgrade paket organisasi</h2><p class="muted">${esc(lockedReason('RADAR Inventory'))} Data modul tidak dihapus saat paket berubah.</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (productState('inventory') === 'locked') return `<div class="page-head"><div><span class="badge">RADAR INVENTORY</span><h1>Inventory</h1><p>Modul ini tersedia mulai paket Professional.</p></div></div><section class="card stack"><h2>Upgrade paket organisasi</h2><p class="muted">${esc(lockedReason('RADAR Inventory'))} Data modul tidak dihapus saat paket berubah.</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
     return I.view({D,orgId:st.orgId,org:st.org,render,toast});
   }
 
@@ -5172,7 +5249,7 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     if (!N) return '<section class="card notice warn">Modul Radar Nota belum termuat. Muat ulang portal.</section>';
     const cloud = D.mode === 'supabase' ? D.notaCloud(st.user.id, st.orgId) : N.DemoCloud(st.orgId);
     return N.view({ orgId: st.orgId, orgName: st.org.name, userId: st.user.id, mode: D.mode,
-      premium: D.mode === 'mock' ? true : st.org.legacy_premium,
+      premium: isMasterAdmin() ? true : (D.mode === 'mock' ? true : st.org.legacy_premium),
       premiumInfo: { status: st.org.legacy_premium, source: D.mode === 'mock' ? 'demo' : 'subscriptions' },
       cloud, rerender: render, toast });
   }
@@ -5188,8 +5265,8 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
   }
 
   function membersTab() {
-    const o = st.org, ent = st.ent, lim = ent.limits.users, manage = can('members.manage'), rolesOk = can('roles.manage');
-    const isOwner = o.role === 'owner';
+    const o = st.org, ent = st.ent, lim = planLimit('users'), manage = can('members.manage'), rolesOk = can('roles.manage');
+    const isOwner = isMasterAdmin() || o.role === 'owner';
     const roleOpts = sel => E.ROLES.filter(r => r.key !== 'owner' || isOwner || sel === 'owner').map(r => `<option value="${r.key}" ${r.key === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
     const full = lim !== null && usedUsers() >= lim;
     const form = manage ? `<form class="card" data-form="add-member" novalidate><h3 style="margin-bottom:10px">Tambah anggota</h3>
@@ -5215,8 +5292,8 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
   }
 
   function structureTab() {
-    const o = st.org, ent = st.ent, multi = E.hasFeature(ent, 'multi_branch'), manage = can('org.manage');
-    const lim = ent.limits.branches, full = lim !== null && o.branches.length >= lim;
+    const o = st.org, ent = st.ent, multi = hasFeature('multi_branch'), manage = can('org.manage');
+    const lim = planLimit('branches'), full = lim !== null && o.branches.length >= lim;
     const list = (arr, kind) => arr.length ? `<div class="stack" style="margin-top:10px">${arr.map(x => `<div class="row between"><span>${esc(x.name)}</span>${manage ? `<button class="btn ghost danger sm" data-act="rm-struct" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="Hapus ${esc(x.name)}">Hapus</button>` : ''}</div>`).join('')}</div>` : '';
     const branchCard = !multi ? `<div class="empty"><div class="picon">${icon('org')}</div><h3>Multi-cabang belum tersedia di paket ${esc(planLabel())}</h3><p>Fitur ini tersedia mulai paket ${esc(E.getPlan(E.minPlanFor({ feature: 'multi_branch' })).name)}.</p><p style="margin-top:12px"><button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button></p></div>`
       : `<div class="card"><div class="row between"><h3>Cabang</h3><span class="mono muted">${o.branches.length} / ${lim === null ? '∞' : lim}</span></div>${list(o.branches, 'branch') || '<p class="muted" style="margin-top:8px">Belum ada cabang.</p>'}
@@ -5330,7 +5407,8 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
     if (a.startsWith('inv-') && I) { I.click(a,el,{D,orgId:st.orgId,org:st.org,render,toast}).then(()=>{}); return; }
     const h = {
-      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-inventory': () => go('inventory'), 'open-pos': () => go('pos'), 'back-home': () => go('catalog'), 'retry-org-load': async () => { await refresh(); render(); }, reload: () => location.reload(), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
+      nav: () => go(el.dataset.page), 'open-nota': () => go('nota'), 'open-inventory': () => go('inventory'), 'open-pos': () => go('pos'), 'back-home': () => go('catalog'), 'retry-org-load': async () => { await refresh(); render(); },
+      'retry-admin': async () => { try { st.user = await D.getSession(); } catch (e) { toast('Gagal memeriksa ulang: ' + ((e && e.message) || e), true); render(); return; } await refresh(); render(); }, reload: () => location.reload(), 'nota-reset': () => { st.notaPreview = null; render(); }, 'nota-print': () => { if (st.notaPreview) window.print(); }, close: () => { st.overlay = null; render(); },
       'open-product': () => { st.overlay = { type: 'product', key: el.dataset.key }; render(); },
       'open-notif': () => { st.overlay = { type: 'notif' }; render(); }, 'open-search': () => { st.overlay = { type: 'search' }; render(); },
       'open-create-org': () => { st.overlay = { type: 'create-org' }; render(); },
