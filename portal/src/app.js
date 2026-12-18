@@ -1,8 +1,8 @@
 (function () {
   'use strict';
-  const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota; const T = window.RadarTax; const A = window.RadarAccounting; const X = window.RadarExpense; const P = window.RadarPOS;
+  const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota; const T = window.RadarTax; const A = window.RadarAccounting; const X = window.RadarExpense; const P = window.RadarPOS; const SG = window.RadarSign;
   let posInstance = null; let mountedModule = '';
-  const MODULE_PAGES = ['nota', 'accounting', 'expense', 'pos', 'inventory', 'tax'];
+  const MODULE_PAGES = ['nota', 'accounting', 'expense', 'pos', 'inventory', 'tax', 'sign'];
   // Radar Nota berjalan sebagai modul internal di portal ini.
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -161,7 +161,7 @@
     if (!st.user) { root.innerHTML = loginView() + (st.toast ? `<div class="toast ${st.toast.err ? 'err' : ''}" role="alert" style="bottom:24px">${esc(st.toast.msg)}</div>` : ''); return bindAfter(); }
     if (st.orgLoadError) { root.innerHTML = shell(orgLoadErrorView()); return bindAfter(); }
     if (!st.org) { root.innerHTML = shell(emptyOrgView()); return bindAfter(); }
-    const pages = { dashboard: dashboardView, nota: notaView, accounting: accountingView, expense: expenseView, pos: posView, inventory: inventoryView, tax: taxView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
+    const pages = { dashboard: dashboardView, nota: notaView, accounting: accountingView, expense: expenseView, pos: posView, inventory: inventoryView, tax: taxView, sign: signView, catalog: catalogView, org: orgView, billing: billingView, account: settingsView };
     // Modul (Accounting, Expense, Tax, POS) mengisi elemennya sendiri. Simpan elemen itu agar
     // render ulang (toast, notifikasi, pencarian) tidak mengosongkannya.
     const moduleRootId = 'radar-' + st.page + '-root';
@@ -257,6 +257,7 @@
     else if (active) {
       if (p.key === 'nota') act = 'data-act="open-nota"';
       else if (p.key === 'inventory') act = 'data-act="open-inventory"';
+      else if (p.key === 'sign') act = 'data-act="nav" data-page="sign"';
       else if (['accounting', 'expense', 'pos', 'tax'].includes(p.key)) act = `data-act="nav" data-page="${p.key}"`;
       else act = `data-act="open-product" data-key="${p.key}"`;
     } else act = 'data-act="nav" data-page="billing"';
@@ -339,6 +340,7 @@
       if (st.page === 'accounting' && A) Promise.resolve(A.mount(document.getElementById('radar-accounting-root'), st.orgId)).catch(e => moduleMountError('accounting', e));
       if (st.page === 'expense' && X) X.mount(document.getElementById('radar-expense-root'), D.mode === 'supabase' ? { adapter: D, orgId: st.orgId } : null);
       if (st.page === 'tax' && T) Promise.resolve(T.mount(st.orgId)).catch(e => moduleMountError('tax', e));
+      if (st.page === 'sign' && SG && productState('sign') === 'available') Promise.resolve(SG.mount(st.orgId)).catch(e => moduleMountError('sign', e));
       if (st.page === 'pos' && P) {
         const target = document.getElementById('radar-pos-root');
         if (target) posInstance = P.mount({ root: target, supabase: window.RadarSupabaseClient, orgId: st.orgId,
@@ -350,6 +352,13 @@
       if (target) target.innerHTML = `<div class="notice warn">Modul gagal dibuka: ${esc(e.message || e)}</div>`;
       else toast('Modul gagal dibuka: ' + (e.message || e), true);
     }
+  }
+
+  function signView() {
+    // Master Admin lolos lewat productState (MASTER_OPEN). Pengguna biasa tetap mengikuti paket/status produk.
+    if (productState('sign') !== 'available') return `<div class="page-head"><div><span class="badge">RADAR SIGN</span><h1>Radar Sign</h1><p>Dokumen digital dan alur persetujuan.</p></div></div><section class="card stack"><h2>RADAR Sign belum tersedia</h2><p class="muted">${esc(productState('sign') === 'planned' ? 'Produk ini belum tersedia untuk organisasi ini.' : lockedReason('RADAR Sign'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (!SG) return moduleUnavailable('RADAR Sign belum termuat', 'Muat ulang portal.');
+    return `<div id="radar-sign-root"><section class="card">Memuat RADAR Sign…</section></div>`;
   }
 
   function taxView() {
@@ -379,7 +388,7 @@
     else if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
-    else if (p.key === 'sign' && isMasterAdmin()) body = `<p class="muted">RADAR Sign untuk dokumen digital dan alur persetujuan. Dibuka melalui akses Master Admin.</p>`;
+    else if (p.key === 'sign' && isMasterAdmin()) body = `<p class="muted">RADAR Sign untuk dokumen digital dan alur persetujuan. Dibuka melalui akses Master Admin.</p><button class="btn primary block" data-act="nav" data-page="sign" style="margin-top:14px">Buka RADAR Sign</button>`;
     else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan (Tahap ${p.stage}) dan belum dapat dipakai.</p>`;
     return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'live' : 'off'}">${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'Aktif' : 'Tidak aktif'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
       <div style="margin-top:16px">${body}</div>
