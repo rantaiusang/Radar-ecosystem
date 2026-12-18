@@ -339,6 +339,31 @@ table.t tr:last-child td{border-bottom:0}
 .org-logrow>div{min-width:0;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.org-tabs{scroll-behavior:auto}}
 
+/* ===== Langganan: perapian tampilan mobile ===== */
+.bill-note p{margin:0}.bill-note p+p{margin-top:6px}
+.bill-note{font-size:.9rem;line-height:1.5}
+.bill-meta{display:grid;gap:12px 16px;margin-top:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.bill-src{grid-column:1/-1;min-width:0}
+.bill-src .mono{overflow-wrap:anywhere;font-size:.82rem}
+@media(min-width:720px){.bill-meta{grid-template-columns:repeat(3,minmax(0,1fr))}.bill-src{grid-column:auto}}
+/* petunjuk geser pada tabel perbandingan: bayangan di tepi kanan hilang saat sudah mentok */
+.pr-table-wrap{background:linear-gradient(to left,var(--surface),rgba(0,0,0,0)) 100% 0/36px 100% no-repeat local,radial-gradient(farthest-side at 100% 50%,rgba(139,108,255,.5),rgba(0,0,0,0)) 100% 0/12px 100% no-repeat scroll,var(--surface)}
+@media(max-width:719px){
+  .pr-wrap .notice{font-size:.8rem;line-height:1.5}
+  .pr-grid-live{gap:10px}
+  .pr-grid-live .pr-card:has(.plan-head .badge.plan){order:-1}
+  .pr-card.plan-card{gap:8px}
+  .pr-card .plan-limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 12px;padding-left:0;list-style:none;font-size:.8rem;line-height:1.45}
+  .pr-card .plan-chips{gap:4px}
+  .pr-card .plan-chips .badge{font-size:.68rem;padding:2px 8px}
+  .pr-card .pr-year{font-size:.76rem}
+  .pr-table{min-width:560px;font-size:.78rem}
+  .pr-table th,.pr-table td{padding:8px 8px}
+  .pr-table tbody th[scope=row],.pr-table thead th:first-child{min-width:112px}
+  .pr-addon-grid{gap:8px}
+  .pr-addon.card{padding:12px 14px}
+}
+
 .hide-d{display:inline}
 @media(min-width:900px){.top .brand{display:none!important}}
 </style>
@@ -5862,6 +5887,10 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
   function billingView() {
     const o = st.org, ent = st.ent, sub = o.sub || {}, left = E.daysLeft(o.sub), manage = can('billing.manage');
     const demo = D.mode === 'mock';
+    const premium = premiumLine() ? `${esc(premiumLine())}. Hanya dibaca dari tabel subscriptions Radar Nota, yang tetap menjadi sumber kebenaran. Pemetaan Premium ke paket ekosistem belum diputuskan.` : 'Premium Radar Nota belum terhubung ke langganan terpusat ini.';
+    const notes = demo
+      ? `<div class="notice warn">Mode prototipe: perubahan paket di sini hanya simulasi lokal.</div><div class="notice bill-note">${premium}</div>`
+      : `<div class="notice bill-note"><p>Status langganan hanya ditetapkan server setelah pembayaran terverifikasi. Pembelian paket dari portal belum tersedia.</p><p>${premium}</p></div>`;
     const cards = E.PLANS.map(p => {
       // Pembayar Premium Radar Nota tidak diberi tanda "Paket saat ini" pada kartu Free.
       const cur = p.key === ent.plan_key && !(p.key === 'free' && (o.legacy_premium === true || o.legacy_premium_status === 'unknown'));
@@ -5877,11 +5906,10 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     }).join('');
     return `<div class="page-head"><div><h1>Langganan</h1><p>${esc(o.name)}</p></div></div>
     <div class="stack" style="gap:14px">
-      ${demo ? '<div class="notice warn">Mode prototipe: perubahan paket di sini hanya simulasi lokal.</div>' : '<div class="notice">Status langganan hanya ditetapkan server setelah pembayaran terverifikasi. Pembelian paket dari portal belum tersedia.</div>'}
+      ${notes}
       ${o.legacy_only ? '<div class="notice warn">Fondasi organisasi (schema <span class="mono">eco</span>) belum diaktifkan di Supabase, sehingga langganan terpusat belum tersedia. Yang tampil hanyalah status Premium Radar Nota yang dibaca (hanya-baca) dari tabel lama.</div>' : ''}
-      <div class="notice">${premiumLine() ? esc(premiumLine()) + '. Dibaca dari tabel subscriptions Radar Nota (hanya baca); tabel itu tetap sumber kebenaran. Pemetaan Premium ke paket ekosistem belum diputuskan.' : 'Premium Radar Nota belum terhubung ke langganan terpusat ini.'}</div>
       <section class="card glow"><div class="row between wrap"><div><div class="muted" style="font-size:.8rem">Paket berlaku</div><div class="kpi"><div class="value gradtext">${esc(planLabel())}</div></div></div><span class="badge ${ent.unknown || ent.downgraded ? 'warn' : sub.status === 'active' ? 'live' : sub.status === 'trialing' ? 'plan' : 'bad'}">${esc(statusText())}</span></div>
-        <div class="grid g3" style="margin-top:14px"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${o.sub ? fmtDate(sub.current_period_end) : '—'}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${!o.sub ? '—' : sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(sub.source || 'tidak ada data')}</div></div></div>
+        <div class="bill-meta"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${o.sub ? fmtDate(sub.current_period_end) : '—'}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${!o.sub ? '—' : sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div class="bill-src"><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(sub.source || 'tidak ada data')}</div></div></div>
         ${ent.downgraded ? '<div class="notice warn" style="margin-top:12px">Langganan tidak aktif, sehingga hak akses mengikuti paket Free.</div>' : ''}
         ${o.addons.length ? `<div class="row wrap" style="margin-top:12px;gap:6px">${o.addons.map(a => `<span class="badge vio">${a.kind === 'extra_users' ? '+' + a.qty + ' pengguna' : a.kind === 'extra_branches' ? '+' + a.qty + ' cabang' : esc(a.product_key)}</span>`).join('')}</div>` : ''}</section>
       <h2>Bandingkan paket</h2><div class="plan-grid">${cards}</div></div>`;
