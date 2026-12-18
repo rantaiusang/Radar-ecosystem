@@ -97,11 +97,15 @@
 
   function cardHtml(p, currentKey, moduleStatus) {
     const cur = currentKey === p.key;
-    const chips = p.highlights.map(h => {
+    const chipOf = h => {
       const m = MODULES.find(x => x[1] === h);
       const planned = m && moduleStatus(m[0]) === 'planned';
       return `<span class="badge${planned ? ' pr-planned' : ''}">${esc(h)}${planned ? ' · segera' : ''}</span>`;
-    }).join('');
+    };
+    // Daftar panjang dilipat: 4 pertama selalu terlihat, sisanya lewat "Lihat semua fitur" (hanya bila sisa >= 2).
+    const SHOW = 4, rest = p.highlights.length - SHOW >= 2 ? p.highlights.slice(SHOW) : [];
+    const chipsHtml = `<div class="plan-chips">${p.highlights.slice(0, rest.length ? SHOW : undefined).map(chipOf).join('')}</div>`
+      + (rest.length ? `<details class="pr-more"><summary>Lihat semua fitur (+${rest.length})</summary><div class="plan-chips">${rest.map(chipOf).join('')}</div></details>` : '');
     return `<article class="card pr-card${p.featured ? ' pr-featured' : ''}" data-plan="${p.key}">
       ${p.featured ? '<span class="pr-ribbon">★ Paket Unggulan</span>' : ''}
       <header class="plan-head"><h3>${esc(p.name)}</h3>${cur ? '<span class="badge plan">Paket saat ini</span>' : ''}${p.custom ? '<span class="badge vio">Harga khusus</span>' : ''}</header>
@@ -113,7 +117,7 @@
         <li>${p.limits.tx === null ? 'Kapasitas transaksi ' + CONTRACT.toLowerCase() : limitText(p, 'tx') + ' transaksi per bulan'}</li>
         <li>${p.limits.storageMb === null ? 'Penyimpanan ' + CONTRACT.toLowerCase() : limitText(p, 'storageMb') + ' penyimpanan'}</li>
       </ul>
-      <div class="plan-chips">${chips}</div>
+      ${chipsHtml}
       <div class="plan-cta"><button type="button" class="btn sm block" disabled aria-disabled="true">Segera Hadir</button>
         <p class="faint pr-cap">Pembelian belum tersedia</p></div></article>`;
   }
@@ -155,8 +159,8 @@
   function sectionHtml(currentKey, moduleStatus) {
     return `<section class="stack pr-wrap" data-pricing="1" style="gap:14px">
       <div class="row between wrap"><h2>Bandingkan paket</h2><span class="badge warn">Rancangan harga · belum aktif</span></div>
-      <div class="notice">Harga di bawah adalah rancangan RADAR yang ditampilkan sebagai informasi, bukan transaksi yang sudah aktif. Harga tahunan mendapat diskon ${ANNUAL_DISCOUNT_PCT}%.
-        Status Premium Radar Nota di bagian atas halaman tetap dibaca dari tabel subscriptions Radar Nota dan <strong>terpisah</strong> dari paket ini; Premium Nota tidak otomatis sama dengan Professional atau Business, dan pembelian paket belum tersedia.</div>
+      <div class="notice">Harga adalah rancangan RADAR sebagai informasi, bukan transaksi yang sudah aktif. Harga tahunan diskon ${ANNUAL_DISCOUNT_PCT}%.
+        Status Premium Radar Nota dibaca <strong>terpisah</strong> dari tabel subscriptions Radar Nota dan tidak otomatis sama dengan Professional atau Business. Pembelian paket belum tersedia.</div>
       <div class="plan-grid pr-grid-live">${PLANS.map(p => cardHtml(p, currentKey, moduleStatus)).join('')}</div>
       <h2 style="margin-top:6px">Perbandingan lengkap</h2>
       ${tableHtml(moduleStatus)}
