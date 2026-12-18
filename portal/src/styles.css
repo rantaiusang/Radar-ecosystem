@@ -348,9 +348,6 @@ table.t tr:last-child td{border-bottom:0}
   .pr-card .plan-chips{gap:4px}
   .pr-card .plan-chips .badge{font-size:.68rem;padding:2px 8px}
   .pr-card .pr-year{font-size:.76rem}
-  .pr-table{min-width:560px;font-size:.78rem}
-  .pr-table th,.pr-table td{padding:8px 8px}
-  .pr-table tbody th[scope=row],.pr-table thead th:first-child{min-width:112px}
   .pr-addon-grid{gap:8px}
   .pr-addon.card{padding:12px 14px}
 }
@@ -361,3 +358,30 @@ table.t tr:last-child td{border-bottom:0}
 .pr-more[open] summary::before{transform:rotate(90deg)}
 .pr-more .plan-chips{padding:2px 0 6px}
 @media(prefers-reduced-motion:reduce){.pr-more summary::before{transition:none}}
+
+/* ===== Langganan: perbandingan paket tanpa geser di mobile ===== */
+.pr-cmp-tabs{display:none}
+.pr-cmp-in{position:absolute;opacity:0;pointer-events:none}
+@media(max-width:719px){
+  .pr-cmp-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+  .pr-cmp-tabs label{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px;padding:6px 4px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:.82rem;font-weight:600;color:var(--muted);text-align:center;cursor:pointer;line-height:1.2}
+  .pr-cmp-in:checked+label{color:var(--text);border-color:var(--violet);background:rgba(139,108,255,.14)}
+  .pr-cmp-in:focus-visible+label{outline:2px solid var(--cyan);outline-offset:2px}
+  .pr-cmp-cur{position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--green)}
+  .pr-table-wrap{overflow:visible;background:var(--surface)}
+  .pr-table,.pr-table thead,.pr-table tbody{display:block;min-width:0;width:100%;font-size:.88rem}
+  .pr-table tr{display:flex;align-items:stretch;width:100%}
+  .pr-table th,.pr-table td{padding:10px 12px}
+  .pr-table tr>th:first-child{flex:1 1 55%;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:0 .3em}
+  .pr-table tr>:nth-child(n+2){flex:1 1 45%;min-width:0;display:flex;align-items:center;justify-content:center}
+  .pr-table .pr-group th{flex:1 1 100%;width:100%}
+  .pr-table thead th,.pr-table tbody th[scope=row],.pr-table thead th:first-child{position:static;box-shadow:none;min-width:0}
+  .pr-table tbody th[scope=row]{text-align:left}
+  .pr-table thead th,.pr-table tbody td{white-space:normal;overflow-wrap:anywhere}
+  .pr-table thead th:nth-child(n+2),.pr-table tbody td{display:none!important}
+  .pr-cmp:has(#pr-cmp-free:checked) :is(thead th,tbody td):nth-child(2),
+  .pr-cmp:has(#pr-cmp-starter:checked) :is(thead th,tbody td):nth-child(3),
+  .pr-cmp:has(#pr-cmp-professional:checked) :is(thead th,tbody td):nth-child(4),
+  .pr-cmp:has(#pr-cmp-business:checked) :is(thead th,tbody td):nth-child(5),
+  .pr-cmp:has(#pr-cmp-enterprise:checked) :is(thead th,tbody td):nth-child(6){display:flex!important}
+}
