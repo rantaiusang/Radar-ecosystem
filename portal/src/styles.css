@@ -354,3 +354,10 @@ table.t tr:last-child td{border-bottom:0}
   .pr-addon-grid{gap:8px}
   .pr-addon.card{padding:12px 14px}
 }
+.pr-more{margin:0}
+.pr-more summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-size:.8rem;font-weight:600;color:var(--cyan);list-style:none}
+.pr-more summary::-webkit-details-marker{display:none}
+.pr-more summary::before{content:'▸';margin-right:6px;transition:transform .15s}
+.pr-more[open] summary::before{transform:rotate(90deg)}
+.pr-more .plan-chips{padding:2px 0 6px}
+@media(prefers-reduced-motion:reduce){.pr-more summary::before{transition:none}}
