@@ -401,14 +401,83 @@
       cloud, rerender: render, toast });
   }
 
+  /* ================= Organisasi: satu halaman, delapan bagian =================
+     Ringkasan, Anggota, Role & Akses, Cabang, Departemen, Aktivitas, Pengaturan, Keamanan.
+     Hanya menampilkan data dari adapter. Yang belum didukung backend ditandai "Belum tersedia";
+     tidak ada nama, email, aktivitas, atau kuota yang dikarang. Kunci tab 'structure' = Cabang. */
+  const ORG_TABS = [['overview', 'Ringkasan'], ['members', 'Anggota'], ['roles', 'Role & Akses'], ['structure', 'Cabang'],
+    ['departments', 'Departemen'], ['activity', 'Aktivitas'], ['settings', 'Pengaturan'], ['security', 'Keamanan']];
+  const ORG_STATUS = { active: { t: 'Aktif', c: 'live' }, invited: { t: 'Diundang', c: 'warn' }, suspended: { t: 'Ditangguhkan', c: 'bad' } };
+  const ORG_ACTION = { 'org.create': 'Organisasi dibuat', 'member.add': 'Anggota ditambahkan', 'member.role': 'Role anggota diubah',
+    'member.remove': 'Anggota dikeluarkan', 'branch.add': 'Cabang ditambahkan', 'branch.remove': 'Cabang dihapus',
+    'department.add': 'Departemen ditambahkan', 'department.remove': 'Departemen dihapus', 'subscription.simulated': 'Paket disimulasikan (demo)' };
+  const orgUi = { orgId: null, q: '', role: '', status: '' };
+  const orgWhen = d => { const t = d ? new Date(d) : null; return t && !isNaN(t) ? t.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'; };
+  const orgMatch = (search, role, status) => {
+    const q = orgUi.q.trim().toLowerCase();
+    return (!q || search.includes(q)) && (!orgUi.role || role === orgUi.role) && (!orgUi.status || status === orgUi.status);
+  };
+  const orgIsFree = () => !isMasterAdmin() && !st.ent.unknown && st.ent.plan_key === 'free';
+
+  // Kuota: paket yang gagal dibaca TIDAK boleh tampil sebagai Free atau "Tanpa batas".
+  function orgQuota(key, used) {
+    if (isMasterAdmin()) return { known: true, limit: null, used, over: false };
+    if (st.ent.unknown) return { known: false, limit: null, used, over: false };
+    const limit = planLimit(key);
+    return { known: true, limit, used, over: limit !== null && used > limit };
+  }
+  function orgMeter(label, q) {
+    if (!q.known) return `<div class="org-quota"><div class="row between"><span>${label}</span><span class="badge warn">Belum terbaca</span></div><p class="faint org-small">Kuota tidak ditampilkan karena status paket belum terbaca. Ini bukan berarti paket Free.</p></div>`;
+    const pct = q.limit === null ? 0 : q.limit === 0 ? 100 : Math.min(100, Math.round(q.used / q.limit * 100));
+    return `<div class="org-quota"><div class="row between"><span>${label}</span><span class="mono muted">${fmtN(q.used)} / ${q.limit === null ? '∞' : fmtN(q.limit)}</span></div>${q.limit === null ? '' : `<div class="meter ${pct >= 85 ? 'hot' : ''}" role="img" aria-label="${label} ${pct}%"><i style="width:${pct}%"></i></div>`}${q.over ? '<p class="org-small org-warn">Melebihi kuota paket saat ini. Tidak ada data yang dihapus; penambahan baru dikunci.</p>' : ''}</div>`;
+  }
+  // Nama/email anggota lain belum disediakan adapter Supabase: jangan tampilkan potongan ID sebagai nama.
+  function orgMember(m) {
+    const sid = String(m.user_id || '').slice(0, 8);
+    const noName = !m.name || (!m.email && String(m.name) === sid);
+    return { name: noName ? 'Nama belum tersedia' : m.name, email: m.email || '', noName, sid,
+      removeName: noName ? 'anggota ' + sid : m.name };
+  }
+  const orgSoon = (title, items) => `<div class="card org-soon"><h3>${title}</h3><ul class="org-soonlist">${items.map(t => `<li><span>${t}</span><span class="badge off">Belum tersedia</span></li>`).join('')}</ul><p class="faint org-small">Menunggu dukungan backend. Tampilan ini tidak membuat data sendiri.</p></div>`;
+
+  function orgStrip() {
+    const o = st.org, um = orgQuota('users', usedUsers());
+    const chip = (l, q) => `<span class="org-chip"><span class="muted">${l}</span> <b class="mono">${!q.known ? 'belum terbaca' : fmtN(q.used) + ' / ' + (q.limit === null ? '∞' : fmtN(q.limit))}</b></span>`;
+    return `<div class="org-strip" aria-label="Paket dan kuota"><span class="badge plan">${esc(planLabel())}</span>${chip('Anggota', um)}${isUmkm() ? '' : chip('Cabang', orgQuota('branches', o.branches.length))}</div>`;
+  }
+
   function orgView() {
-    const o = st.org, ent = st.ent;
-    const tabs = [['members', isUmkm() ? 'Anggota tim' : 'Anggota']];
-    if (!isUmkm()) tabs.push(['roles', 'Role dan akses'], ['structure', 'Cabang dan departemen']);
+    const o = st.org;
+    const tabs = isUmkm() ? [['members', 'Anggota tim']] : ORG_TABS;
     if (!tabs.some(t => t[0] === st.orgTab)) st.orgTab = 'members';
-    const tabHtml = tabs.length > 1 ? `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${st.orgTab === k}" data-act="org-tab" data-tab="${k}">${l}</button>`).join('')}</div>` : '';
-    const body = st.orgTab === 'roles' ? rolesTab() : st.orgTab === 'structure' ? structureTab() : membersTab();
-    return `<div class="page-head"><div><h1>${isUmkm() ? 'Tim' : 'Organisasi'}</h1><p>${esc(o.name)} · ${E.SEGMENTS[o.segment]} · ${usedUsers()} anggota</p></div></div>${o.legacy_only ? '<div class="notice warn" style="margin-bottom:14px">Fondasi organisasi (schema eco) belum diaktifkan di Supabase. Anggota tim, cabang, dan role belum tersedia; saat ini hanya akun Anda yang tampil.</div>' : ''}${tabHtml}${body}`;
+    if (orgUi.orgId !== st.orgId) Object.assign(orgUi, { orgId: st.orgId, q: '', role: '', status: '' });
+    const tabHtml = tabs.length > 1 ? `<div class="tabs org-tabs" role="tablist" aria-label="Bagian organisasi">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${st.orgTab === k}" data-act="org-tab" data-tab="${k}">${esc(l)}</button>`).join('')}</div>` : '';
+    const bodies = { overview: overviewTab, members: membersTab, roles: rolesTab, structure: structureTab, departments: departmentsTab, activity: activityTab, settings: settingsTab, security: securityTab };
+    const body = (bodies[st.orgTab] || membersTab)();
+    return `<div class="page-head"><div><h1>${isUmkm() ? 'Tim' : 'Organisasi'}</h1><p>${esc(o.name)} · ${E.SEGMENTS[o.segment]} · ${usedUsers()} anggota</p></div></div>${o.legacy_only ? '<div class="notice warn" style="margin-bottom:14px">Fondasi organisasi (schema eco) belum diaktifkan di Supabase. Anggota tim, cabang, dan role belum tersedia; saat ini hanya akun Anda yang tampil.</div>' : ''}${tabHtml}${st.orgTab === 'overview' ? '' : orgStrip()}<div class="org-body" role="tabpanel">${body}</div>`;
+  }
+
+  function overviewTab() {
+    const o = st.org, ent = st.ent;
+    const um = orgQuota('users', usedUsers()), br = orgQuota('branches', o.branches.length);
+    const by = s => o.members.filter(m => m.status === s).length;
+    const owners = o.members.filter(m => m.role_key === 'owner' && m.status === 'active').length;
+    const subOk = o.sub && !ent.downgraded && (o.sub.status === 'active' || o.sub.status === 'trialing');
+    const stCls = ent.unknown || !o.sub ? 'warn' : subOk ? 'live' : 'bad';
+    const notes = (ent.unknown ? `<div class="notice warn">Status paket organisasi belum dapat dibaca, sehingga kuota dan fasilitas tidak ditampilkan. Organisasi ini tidak dianggap Free. Hubungi admin sebelum membeli ulang.</div>` : '')
+      + (orgIsFree() ? `<div class="notice info">Paket Free untuk penggunaan individu: hanya Owner dan tanpa undangan anggota. Pengelolaan tim tersedia mulai paket Starter.</div>` : '');
+    const go = (k, l) => `<button class="btn ghost sm" data-org-goto="${k}">${l}</button>`;
+    return `<div class="stack" style="gap:14px">${notes}
+      <div class="card org-plan"><div class="row between wrap"><div><div class="muted org-small">Paket organisasi</div><h2>${esc(planLabel())}</h2></div><span class="badge ${stCls}">${esc(statusText())}</span></div>
+        <p class="muted org-small" style="margin-top:6px">Paket menentukan fasilitas dan kuota. Role menentukan hak akses.</p>
+        <div class="org-quotas">${orgMeter('Anggota', um)}${orgMeter('Cabang', br)}
+          <div class="org-quota"><div class="row between"><span>Departemen</span><span class="mono muted">${fmtN(o.departments.length)}</span></div><p class="faint org-small">Batas departemen per paket belum tersedia di sistem paket, sehingga hanya jumlahnya yang ditampilkan.</p></div></div>
+        <div class="row wrap" style="margin-top:14px"><a class="btn sm" href="#billing">Lihat paket</a></div></div>
+      <div class="grid g3 org-cards">
+        <section class="card"><h3>Tim</h3><div class="org-facts"><div><b>${fmtN(by('active'))}</b><span class="muted">aktif</span></div><div><b>${fmtN(by('invited'))}</b><span class="muted">diundang</span></div><div><b>${fmtN(owners)}</b><span class="muted">Owner aktif</span></div></div><div class="row wrap">${go('members', 'Lihat anggota')}</div></section>
+        <section class="card"><h3>Struktur</h3><div class="org-facts"><div><b>${fmtN(o.branches.length)}</b><span class="muted">cabang</span></div><div><b>${fmtN(o.departments.length)}</b><span class="muted">departemen</span></div></div><div class="row wrap">${go('structure', 'Cabang')}${go('departments', 'Departemen')}</div></section>
+        <section class="card"><h3>Akses Anda</h3><div class="org-facts"><div><b>${esc(orgRoleLabel(o))}</b><span class="muted">role Anda</span></div></div><div class="row wrap">${go('roles', 'Role & Akses')}${go('security', 'Keamanan')}</div></section>
+      </div></div>`;
   }
 
   function membersTab() {
@@ -416,39 +485,129 @@
     const isOwner = isMasterAdmin() || o.role === 'owner';
     const roleOpts = sel => E.ROLES.filter(r => r.key !== 'owner' || isOwner || sel === 'owner').map(r => `<option value="${r.key}" ${r.key === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
     const full = lim !== null && usedUsers() >= lim;
+    const over = lim !== null && usedUsers() > lim;
     const form = manage ? `<form class="card" data-form="add-member" novalidate><h3 style="margin-bottom:10px">Tambah anggota</h3>
       <div class="form-row cols"><div class="field"><label for="am-e">Email</label><input id="am-e" class="input" type="email" inputmode="email" placeholder="nama@perusahaan.id" ${full ? 'disabled' : ''} required></div>
       <div class="field"><label for="am-r">Role</label><select id="am-r" class="select" ${full ? 'disabled' : ''}>${roleOpts('employee')}</select></div>
       <button class="btn primary" type="submit" ${full ? 'disabled' : ''}>Undang</button></div>
-      ${full ? `<div class="notice warn" style="margin-top:10px">Batas ${lim} pengguna paket ${esc(planLabel())} tercapai. <a href="#billing">Upgrade paket</a></div>` : `<p class="faint" style="font-size:.8rem;margin-top:8px">${usedUsers()} dari ${fmtN(lim)} pengguna terpakai.</p>`}</form>`
+      ${full ? `<div class="notice warn" style="margin-top:10px">${orgIsFree() ? 'Paket Free hanya untuk individu dan tidak dapat mengundang anggota. ' : ''}Batas ${lim} pengguna paket ${esc(planLabel())} tercapai. <a href="#billing">Upgrade paket</a></div>` : `<p class="faint" style="font-size:.8rem;margin-top:8px">${ent.unknown && !isMasterAdmin() ? `${usedUsers()} pengguna terdaftar. Kuota belum terbaca karena status paket belum terbaca.` : lim === null ? `${usedUsers()} pengguna terpakai (tanpa batas).` : `${usedUsers()} dari ${fmtN(lim)} pengguna terpakai.`}</p>`}</form>`
       : `<div class="notice">Role Anda (${esc(roleName(o.role))}) tidak dapat mengelola anggota. Hubungi Owner atau Organization Admin.</div>`;
+    const overNote = over ? `<div class="notice warn">Jumlah anggota (${fmtN(usedUsers())}) melebihi kuota paket saat ini (${fmtN(lim)}). Tidak ada anggota yang dihapus; undangan baru dikunci sampai jumlahnya sesuai kuota.</div>` : '';
+    const invited = o.members.filter(m => m.status === 'invited').length;
+    const inviteNote = invited ? `<div class="notice info">${fmtN(invited)} anggota berstatus Diundang. Status undangan hanya ditampilkan; pembatalan dan kirim ulang undangan belum tersedia di backend.</div>` : '';
+    let shown = 0;
     const rows = o.members.map(m => {
+      const v = orgMember(m);
       const self = m.user_id === st.user.id || m.user_id === 'u_me';
-      const roleCell = rolesOk && (m.role_key !== 'owner' || isOwner) ? `<select class="select" style="min-height:38px" data-act="role-change" data-user="${esc(m.user_id)}" aria-label="Role ${esc(m.name)}">${roleOpts(m.role_key)}</select>` : `<span class="badge vio">${esc(roleName(m.role_key))}</span>`;
-      const rm = manage && !self && (m.role_key !== 'owner' || isOwner) ? `<button class="btn danger sm" data-act="ask-remove" data-user="${esc(m.user_id)}" data-name="${esc(m.name)}">Keluarkan</button>` : '';
-      return `<tr><td class="who"><div class="row"><span class="avatar">${esc(initials(m.name))}</span><div style="min-width:0"><div style="font-weight:600">${esc(m.name)}${self ? ' <span class="faint">(Anda)</span>' : ''}</div><div class="muted" style="font-size:.82rem;overflow-wrap:anywhere">${esc(m.email)}</div></div></div></td>
-        <td data-label="Role">${roleCell}</td><td data-label="Status"><span class="badge ${m.status === 'active' ? 'live' : 'warn'}">${m.status === 'active' ? 'Aktif' : 'Diundang'}</span></td><td class="actions">${rm}</td></tr>`;
+      const roleCell = rolesOk && (m.role_key !== 'owner' || isOwner) ? `<select class="select" style="min-height:38px" data-act="role-change" data-user="${esc(m.user_id)}" aria-label="Role ${esc(v.name)}">${roleOpts(m.role_key)}</select>` : `<span class="badge vio">${esc(roleName(m.role_key))}</span>`;
+      const rm = manage && !self && (m.role_key !== 'owner' || isOwner) ? `<button class="btn danger sm" data-act="ask-remove" data-user="${esc(m.user_id)}" data-name="${esc(v.removeName)}">Keluarkan</button>` : '';
+      const s = ORG_STATUS[m.status] || { t: m.status || 'Tidak diketahui', c: 'warn' };
+      const search = [v.noName ? '' : v.name, v.email, v.sid, roleName(m.role_key)].join(' ').toLowerCase();
+      const vis = orgMatch(search, m.role_key, m.status); if (vis) shown++;
+      const sub = v.email ? `<div class="muted" style="font-size:.82rem;overflow-wrap:anywhere">${esc(v.email)}</div>` : `<div class="faint" style="font-size:.82rem">Email belum tersedia · ID ${esc(v.sid)}</div>`;
+      return `<tr data-org-row data-search="${esc(search)}" data-role="${esc(m.role_key)}" data-status="${esc(m.status)}" class="${vis ? '' : 'hidden'}"><td class="who"><div class="row"><span class="avatar">${esc(v.noName ? '?' : initials(v.name))}</span><div style="min-width:0"><div style="font-weight:600">${v.noName ? `<span class="muted">${esc(v.name)}</span>` : esc(v.name)}${self ? ' <span class="faint">(Anda)</span>' : ''}</div>${sub}</div></div></td>
+        <td data-label="Role">${roleCell}</td><td data-label="Status"><span class="badge ${s.c}">${esc(s.t)}</span></td><td class="actions">${rm}</td></tr>`;
     }).join('');
-    return `<div class="stack" style="gap:14px">${form}<div class="card"><table class="t"><thead><tr><th>Anggota</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    const roleFilter = `<option value="">Semua role</option>` + E.ROLES.map(r => `<option value="${r.key}" ${orgUi.role === r.key ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+    const statFilter = `<option value="">Semua status</option>` + Object.keys(ORG_STATUS).map(k => `<option value="${k}" ${orgUi.status === k ? 'selected' : ''}>${ORG_STATUS[k].t}</option>`).join('');
+    const toolbar = `<div class="org-toolbar"><div class="field"><label class="sr" for="org-q">Cari anggota</label><input id="org-q" class="input" type="search" placeholder="Cari nama, email, atau role" value="${esc(orgUi.q)}" data-org-filter="q" autocomplete="off"></div>
+      <div class="field"><label class="sr" for="org-fr">Filter role</label><select id="org-fr" class="select" data-org-filter="role">${roleFilter}</select></div>
+      <div class="field"><label class="sr" for="org-fs">Filter status</label><select id="org-fs" class="select" data-org-filter="status">${statFilter}</select></div></div>
+      <p class="faint org-small" id="org-count" aria-live="polite">${shown} dari ${o.members.length} anggota</p>`;
+    return `<div class="stack" style="gap:14px">${form}${overNote}${inviteNote}<div class="card">${toolbar}<table class="t"><thead><tr><th>Anggota</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="empty ${shown || !o.members.length ? 'hidden' : ''}" id="org-nomatch"><h3>Tidak ada anggota yang cocok</h3><p>Ubah kata kunci atau filter.</p></div></div></div>`;
   }
 
   function rolesTab() {
+    const o = st.org, counts = {};
+    o.members.forEach(m => { counts[m.role_key] = (counts[m.role_key] || 0) + 1; });
+    const cards = E.ROLES.map(r => `<div class="org-role"><div class="row between"><b>${esc(r.name)}</b><span class="badge ${counts[r.key] ? 'vio' : ''}">${counts[r.key] || 0} anggota</span></div><p class="muted org-small">${esc(r.desc)}</p><p class="faint org-small">${r.perms.length} dari ${E.PERMISSIONS.length} permission</p></div>`).join('');
     const head = E.ROLES.map(r => `<th title="${esc(r.desc)}">${esc(r.name)}</th>`).join('');
     const body = E.PERMISSIONS.map(p => `<tr><td>${esc(p.description)}<div class="faint mono" style="font-size:.72rem">${p.key}</div></td>${E.ROLES.map(r => `<td class="${r.perms.includes(p.key) ? 'y' : 'n'}" aria-label="${r.perms.includes(p.key) ? 'ya' : 'tidak'}">${r.perms.includes(p.key) ? '●' : '–'}</td>`).join('')}</tr>`).join('');
-    return `<div class="stack" style="gap:12px"><div class="notice info">Matriks ini adalah role dasar. Permission yang dapat dikonfigurasi per organisasi disiapkan pada tahap berikutnya; saat ini role bersifat tetap dan dicek di server melalui RLS.</div><div class="card matrix"><table><thead><tr><th>Permission</th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+    return `<div class="stack" style="gap:12px"><div class="notice info">Paket menentukan fasilitas dan kuota. Role menentukan hak akses. Matriks ini adalah role dasar. Permission yang dapat dikonfigurasi per organisasi disiapkan pada tahap berikutnya; saat ini role bersifat tetap dan dicek di server melalui RLS.</div><div class="org-roles">${cards}</div><div class="card matrix"><table><thead><tr><th>Permission</th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+  }
+
+  // Daftar cabang/departemen: tombol Hapus tetap memakai handler rm-struct yang sudah ada.
+  function orgList(arr, kind, manage) {
+    return arr.length ? `<div class="stack org-list" style="margin-top:10px">${arr.map(x => `<div class="row between org-item"><span>${esc(x.name)}</span>${manage ? `<button class="btn ghost danger sm" data-act="rm-struct" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="Hapus ${esc(x.name)}">Hapus</button>` : ''}</div>`).join('')}</div>` : '';
   }
 
   function structureTab() {
     const o = st.org, ent = st.ent, multi = hasFeature('multi_branch'), manage = can('org.manage');
     const lim = planLimit('branches'), full = lim !== null && o.branches.length >= lim;
-    const list = (arr, kind) => arr.length ? `<div class="stack" style="margin-top:10px">${arr.map(x => `<div class="row between"><span>${esc(x.name)}</span>${manage ? `<button class="btn ghost danger sm" data-act="rm-struct" data-kind="${kind}" data-id="${esc(x.id)}" aria-label="Hapus ${esc(x.name)}">Hapus</button>` : ''}</div>`).join('')}</div>` : '';
-    const branchCard = !multi ? `<div class="empty"><div class="picon">${icon('org')}</div><h3>Multi-cabang belum tersedia di paket ${esc(planLabel())}</h3><p>Fitur ini tersedia mulai paket ${esc(E.getPlan(E.minPlanFor({ feature: 'multi_branch' })).name)}.</p><p style="margin-top:12px"><button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button></p></div>`
-      : `<div class="card"><div class="row between"><h3>Cabang</h3><span class="mono muted">${o.branches.length} / ${lim === null ? '∞' : lim}</span></div>${list(o.branches, 'branch') || '<p class="muted" style="margin-top:8px">Belum ada cabang.</p>'}
-        ${manage ? `<form data-form="add-branch" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="br">Nama cabang</label><input id="br" class="input" placeholder="Nama cabang" ${full ? 'disabled' : ''}></div><button class="btn primary" ${full ? 'disabled' : ''}>Tambah</button></form>${full ? `<p class="faint" style="font-size:.8rem;margin-top:8px">Batas cabang tercapai.</p>` : ''}` : ''}</div>`;
-    const deptCard = `<div class="card"><h3>Departemen</h3>${list(o.departments, 'department') || '<p class="muted" style="margin-top:8px">Belum ada departemen.</p>'}
-      ${manage ? `<form data-form="add-dept" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="dp">Nama departemen</label><input id="dp" class="input" placeholder="Nama departemen"></div><button class="btn primary">Tambah</button></form>` : ''}</div>`;
-    return `<div class="stack" style="gap:14px">${manage ? '' : '<div class="notice">Role Anda hanya dapat melihat struktur organisasi.</div>'}<div class="grid g2">${branchCard}${deptCard}</div></div>`;
+    const q = orgQuota('branches', o.branches.length);
+    const viewOnly = manage ? '' : '<div class="notice">Role Anda hanya dapat melihat struktur organisasi.</div>';
+    if (!multi) {
+      return `<div class="stack" style="gap:14px">${viewOnly}<div class="empty"><div class="picon">${icon('org')}</div><h3>${ent.unknown ? 'Status paket belum terbaca' : 'Multi-cabang belum tersedia di paket ' + esc(planLabel())}</h3><p>${ent.unknown ? 'Fitur cabang belum dibuka karena status paket organisasi belum dapat dibaca.' : 'Fitur ini tersedia mulai paket ' + esc(E.getPlan(E.minPlanFor({ feature: 'multi_branch' })).name) + '.'}</p>${o.branches.length ? `<p class="faint org-small" style="margin-top:6px">${fmtN(o.branches.length)} cabang tercatat.</p>` : ''}<p style="margin-top:12px"><button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button></p></div></div>`;
+    }
+    const card = `<div class="card"><div class="row between"><h3>Cabang</h3><span class="mono muted">${!q.known ? 'Belum terbaca' : o.branches.length + ' / ' + (lim === null ? '∞' : lim)}</span></div>${orgList(o.branches, 'branch', manage) || '<p class="muted" style="margin-top:8px">Belum ada cabang.</p>'}
+        ${manage ? `<form data-form="add-branch" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="br">Nama cabang</label><input id="br" class="input" placeholder="Nama cabang" ${full ? 'disabled' : ''}></div><button class="btn primary" ${full ? 'disabled' : ''}>Tambah</button></form>${full ? `<p class="faint" style="font-size:.8rem;margin-top:8px">Batas cabang tercapai.</p>` : ''}` : ''}${q.over ? '<p class="org-small org-warn" style="margin-top:8px">Jumlah cabang melebihi kuota paket saat ini. Tidak ada cabang yang dihapus.</p>' : ''}</div>`;
+    return `<div class="stack" style="gap:14px">${viewOnly}<div class="grid g2">${card}${orgSoon('Pengelolaan cabang lanjutan', ['Ubah nama cabang', 'Tempatkan anggota ke cabang'])}</div></div>`;
   }
+
+  function departmentsTab() {
+    const o = st.org, manage = can('org.manage');
+    const card = `<div class="card"><div class="row between"><h3>Departemen</h3><span class="mono muted">${fmtN(o.departments.length)}</span></div>${orgList(o.departments, 'department', manage) || '<p class="muted" style="margin-top:8px">Belum ada departemen.</p>'}
+      ${manage ? `<form data-form="add-dept" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="dp">Nama departemen</label><input id="dp" class="input" placeholder="Nama departemen"></div><button class="btn primary">Tambah</button></form>` : ''}
+      <p class="faint org-small" style="margin-top:10px">Batas jumlah departemen per paket belum tersedia di sistem paket, jadi tidak ditampilkan atau ditegakkan di sini.</p></div>`;
+    return `<div class="stack" style="gap:14px">${manage ? '' : '<div class="notice">Role Anda hanya dapat melihat struktur organisasi.</div>'}<div class="grid g2">${card}${orgSoon('Pengelolaan departemen lanjutan', ['Ubah nama departemen', 'Tempatkan anggota ke departemen'])}</div></div>`;
+  }
+
+  function activityTab() {
+    const o = st.org;
+    if (!hasFeature('audit_log')) {
+      return `<div class="empty"><div class="picon">${icon('org')}</div><h3>${st.ent.unknown ? 'Status paket belum terbaca' : 'Aktivitas belum termasuk paket ' + esc(planLabel())}</h3><p>${st.ent.unknown ? 'Riwayat aktivitas belum dibuka karena status paket organisasi belum dapat dibaca.' : 'Riwayat aktivitas tersedia mulai paket ' + esc(E.getPlan(E.minPlanFor({ feature: 'audit_log' })).name) + '.'}</p></div>`;
+    }
+    if (!can('audit.read')) return '<div class="notice">Role Anda tidak memiliki izin untuk melihat aktivitas organisasi.</div>';
+    const list = o.audit || [];
+    if (!list.length) {
+      return D.mode === 'mock'
+        ? '<div class="empty"><h3>Belum ada aktivitas tercatat</h3><p>Tambah anggota atau ubah role untuk melihat riwayatnya di sini.</p></div>'
+        : '<div class="empty"><h3>Riwayat aktivitas belum tersedia</h3><p>Server belum menyediakan data aktivitas untuk portal ini, sehingga tidak ada yang ditampilkan.</p></div>';
+    }
+    return `<div class="card"><div class="row between"><h3>Aktivitas terbaru</h3><span class="mono muted">${list.length}</span></div><div class="stack org-log" style="margin-top:10px">${list.map(a => `<div class="org-logrow"><div><div style="font-weight:600">${esc(ORG_ACTION[a.action] || a.action)}</div><div class="muted org-small">${esc(a.actor || '—')} · <span class="mono">${esc(a.action)}</span></div></div><span class="faint org-small">${orgWhen(a.at)}</span></div>`).join('')}</div></div>`;
+  }
+
+  function settingsTab() {
+    const o = st.org;
+    const f = (l, v) => `<div class="org-fact"><dt class="muted">${l}</dt><dd>${v}</dd></div>`;
+    return `<div class="stack" style="gap:14px"><div class="grid g2"><div class="card"><h3>Profil organisasi</h3><dl class="org-dl">${f('Nama', esc(o.name))}${f('Segmen', esc(E.SEGMENTS[o.segment] || '—'))}${f('Role Anda', esc(orgRoleLabel(o)))}${f('Organisasi pada akun ini', fmtN(st.orgs.length))}${f('Paket', esc(planLabel()))}</dl><p class="faint org-small" style="margin-top:10px">Paket dikelola di halaman <a href="#billing">Langganan</a>.</p></div>
+      ${orgSoon('Ubah pengaturan', ['Ubah nama organisasi', 'Ubah profil organisasi'])}</div></div>`;
+  }
+
+  function securityTab() {
+    const o = st.org, legacy = !!o.legacy_only, demo = D.mode === 'mock';
+    const owners = o.members.filter(m => m.role_key === 'owner' && m.status === 'active').length;
+    const on = '<span class="badge live">Berlaku</span>', na = '<span class="badge warn">Belum aktif</span>', soon = '<span class="badge off">Belum tersedia</span>';
+    const row = (t, d, b) => `<div class="org-secrow"><div><b>${t}</b><p class="muted org-small">${d}</p></div>${b}</div>`;
+    const guard = legacy ? na : on;
+    return `<div class="stack" style="gap:14px">${legacy ? '<div class="notice warn">Perlindungan di tingkat organisasi belum aktif karena fondasi organisasi belum diaktifkan di Supabase.</div>' : ''}
+      <div class="card"><h3 style="margin-bottom:6px">Perlindungan akses</h3>
+        ${row('Pembatasan Owner', 'Hanya Owner yang dapat mengubah, mengeluarkan, atau mengangkat Owner.', guard)}
+        ${row('Minimal satu Owner aktif', `Organisasi tidak dapat kehilangan Owner aktif terakhir. Saat ini ${fmtN(owners)} Owner aktif.`, guard)}
+        ${row('Pemeriksaan izin', demo ? 'Mode demo: izin dicek oleh adapter demo, bukan oleh server sungguhan.' : 'Setiap perubahan dicek ulang di server (RLS), tidak hanya di tampilan ini.', guard)}</div>
+      <div class="card"><h3 style="margin-bottom:6px">Keamanan akun</h3>
+        ${row('Autentikasi dua langkah (MFA/2FA)', 'Backend belum menyediakan pengaturan ini untuk organisasi.', soon)}
+        ${row('Single sign-on (SSO)', 'Belum ada pengaturan SSO di portal.', soon)}
+        ${row('Riwayat masuk dan sesi aktif', 'Belum ada data sesi dari backend.', soon)}</div></div>`;
+  }
+
+  // Satu kali: pintasan antarbagian dan pencarian/filter anggota tanpa render ulang (fokus input tidak hilang).
+  (function orgBind() {
+    document.addEventListener('click', ev => {
+      const g = ev.target.closest && ev.target.closest('[data-org-goto]'); if (!g) return;
+      st.orgTab = g.dataset.orgGoto; render();
+    });
+    const apply = ev => {
+      const t = ev.target; if (!t || !t.dataset || !t.dataset.orgFilter) return;
+      orgUi[t.dataset.orgFilter] = t.value;
+      const rows = document.querySelectorAll('[data-org-row]'); let shown = 0;
+      rows.forEach(r => { const v = orgMatch(r.dataset.search || '', r.dataset.role, r.dataset.status); r.classList.toggle('hidden', !v); if (v) shown++; });
+      const c = document.getElementById('org-count'); if (c) c.textContent = shown + ' dari ' + rows.length + ' anggota';
+      const n = document.getElementById('org-nomatch'); if (n) n.classList.toggle('hidden', shown > 0 || !rows.length);
+    };
+    document.addEventListener('input', apply); document.addEventListener('change', apply);
+  })();
 
   function billingView() {
     const o = st.org, ent = st.ent, sub = o.sub || {}, left = E.daysLeft(o.sub), manage = can('billing.manage');
