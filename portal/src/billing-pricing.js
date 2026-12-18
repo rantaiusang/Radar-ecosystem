@@ -122,7 +122,7 @@
         <p class="faint pr-cap">Pembelian belum tersedia</p></div></article>`;
   }
 
-  function tableHtml(moduleStatus) {
+  function tableHtml(moduleStatus, currentKey) {
     const yes = '<span class="pr-yes" aria-label="Termasuk">✓</span>', no = '<span class="pr-no" aria-label="Tidak termasuk">—</span>';
     const head = PLANS.map(p => `<th scope="col"${p.featured ? ' class="pr-col-feat"' : ''}>${esc(p.name)}</th>`).join('');
     const cell = (p, html) => `<td${p.featured ? ' class="pr-col-feat"' : ''}>${html}</td>`;
@@ -131,7 +131,10 @@
     const price = p => p.custom ? 'Mulai ' + rupiah(p.startingAt) : rupiah(p.monthly);
     const yearly = p => p.custom ? 'Sesuai kontrak' : p.monthly === 0 ? rupiah(0) : rupiah(annualTotal(p.monthly));
     const perMonthYearly = p => p.custom ? 'Sesuai kontrak' : p.monthly === 0 ? rupiah(0) : rupiah(annualPerMonth(p.monthly));
-    return `<div class="pr-table-wrap" tabindex="0" role="region" aria-label="Perbandingan paket (geser untuk melihat semua kolom)"><table class="pr-table">
+    // Mobile: pemilih paket (radio + CSS, tanpa JS/tombol) menampilkan satu kolom paket; desktop tetap tabel lengkap.
+    const sel = PLANS.some(p => p.key === currentKey) ? currentKey : (PLANS.find(p => p.featured) || PLANS[0]).key;
+    const picker = `<div class="pr-cmp-tabs" role="radiogroup" aria-label="Pilih paket yang ingin dilihat">${PLANS.map(p => `<input type="radio" name="pr-cmp" id="pr-cmp-${p.key}" class="pr-cmp-in"${p.key === sel ? ' checked' : ''}><label for="pr-cmp-${p.key}">${esc(p.name)}${p.key === currentKey ? '<span class="pr-cmp-cur" aria-label="paket saat ini"></span>' : ''}</label>`).join('')}</div>`;
+    return `<div class="pr-cmp">${picker}<div class="pr-table-wrap" tabindex="0" role="region" aria-label="Perbandingan paket"><table class="pr-table">
       <thead><tr><th scope="col">Rincian</th>${head}</tr></thead><tbody>
       ${group('Harga')}
       ${row('Per bulan', price)}
@@ -146,7 +149,7 @@
       ${MODULES.map(([k, label]) => row(esc(label) + (moduleStatus(k) === 'planned' ? ' <span class="faint">(segera)</span>' : ''), p => p.modules.includes(k) ? yes : no)).join('')}
       ${group('Fitur')}
       ${FEATURES.map(([k, label]) => row(esc(label), p => p.features.includes(k) ? yes : no)).join('')}
-      </tbody></table></div>`;
+      </tbody></table></div></div>`;
   }
 
   function addonHtml() {
@@ -163,7 +166,7 @@
         Status Premium Radar Nota dibaca <strong>terpisah</strong> dari tabel subscriptions Radar Nota dan tidak otomatis sama dengan Professional atau Business. Pembelian paket belum tersedia.</div>
       <div class="plan-grid pr-grid-live">${PLANS.map(p => cardHtml(p, currentKey, moduleStatus)).join('')}</div>
       <h2 style="margin-top:6px">Perbandingan lengkap</h2>
-      ${tableHtml(moduleStatus)}
+      ${tableHtml(moduleStatus, currentKey)}
       ${addonHtml()}</section>`;
   }
 
