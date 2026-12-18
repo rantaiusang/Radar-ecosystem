@@ -612,6 +612,10 @@
   function billingView() {
     const o = st.org, ent = st.ent, sub = o.sub || {}, left = E.daysLeft(o.sub), manage = can('billing.manage');
     const demo = D.mode === 'mock';
+    const premium = premiumLine() ? `${esc(premiumLine())}. Hanya dibaca dari tabel subscriptions Radar Nota, yang tetap menjadi sumber kebenaran. Pemetaan Premium ke paket ekosistem belum diputuskan.` : 'Premium Radar Nota belum terhubung ke langganan terpusat ini.';
+    const notes = demo
+      ? `<div class="notice warn">Mode prototipe: perubahan paket di sini hanya simulasi lokal.</div><div class="notice bill-note">${premium}</div>`
+      : `<div class="notice bill-note"><p>Status langganan hanya ditetapkan server setelah pembayaran terverifikasi. Pembelian paket dari portal belum tersedia.</p><p>${premium}</p></div>`;
     const cards = E.PLANS.map(p => {
       // Pembayar Premium Radar Nota tidak diberi tanda "Paket saat ini" pada kartu Free.
       const cur = p.key === ent.plan_key && !(p.key === 'free' && (o.legacy_premium === true || o.legacy_premium_status === 'unknown'));
@@ -627,11 +631,10 @@
     }).join('');
     return `<div class="page-head"><div><h1>Langganan</h1><p>${esc(o.name)}</p></div></div>
     <div class="stack" style="gap:14px">
-      ${demo ? '<div class="notice warn">Mode prototipe: perubahan paket di sini hanya simulasi lokal.</div>' : '<div class="notice">Status langganan hanya ditetapkan server setelah pembayaran terverifikasi. Pembelian paket dari portal belum tersedia.</div>'}
+      ${notes}
       ${o.legacy_only ? '<div class="notice warn">Fondasi organisasi (schema <span class="mono">eco</span>) belum diaktifkan di Supabase, sehingga langganan terpusat belum tersedia. Yang tampil hanyalah status Premium Radar Nota yang dibaca (hanya-baca) dari tabel lama.</div>' : ''}
-      <div class="notice">${premiumLine() ? esc(premiumLine()) + '. Dibaca dari tabel subscriptions Radar Nota (hanya baca); tabel itu tetap sumber kebenaran. Pemetaan Premium ke paket ekosistem belum diputuskan.' : 'Premium Radar Nota belum terhubung ke langganan terpusat ini.'}</div>
       <section class="card glow"><div class="row between wrap"><div><div class="muted" style="font-size:.8rem">Paket berlaku</div><div class="kpi"><div class="value gradtext">${esc(planLabel())}</div></div></div><span class="badge ${ent.unknown || ent.downgraded ? 'warn' : sub.status === 'active' ? 'live' : sub.status === 'trialing' ? 'plan' : 'bad'}">${esc(statusText())}</span></div>
-        <div class="grid g3" style="margin-top:14px"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${o.sub ? fmtDate(sub.current_period_end) : '—'}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${!o.sub ? '—' : sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(sub.source || 'tidak ada data')}</div></div></div>
+        <div class="bill-meta"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${o.sub ? fmtDate(sub.current_period_end) : '—'}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${!o.sub ? '—' : sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div class="bill-src"><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(sub.source || 'tidak ada data')}</div></div></div>
         ${ent.downgraded ? '<div class="notice warn" style="margin-top:12px">Langganan tidak aktif, sehingga hak akses mengikuti paket Free.</div>' : ''}
         ${o.addons.length ? `<div class="row wrap" style="margin-top:12px;gap:6px">${o.addons.map(a => `<span class="badge vio">${a.kind === 'extra_users' ? '+' + a.qty + ' pengguna' : a.kind === 'extra_branches' ? '+' + a.qty + ' cabang' : esc(a.product_key)}</span>`).join('')}</div>` : ''}</section>
       <h2>Bandingkan paket</h2><div class="plan-grid">${cards}</div></div>`;
