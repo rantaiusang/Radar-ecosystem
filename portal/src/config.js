@@ -11,6 +11,10 @@ window.RADAR_CONFIG = Object.freeze({
   // Kosong berarti portal tetap memakai mode demo.
   supabaseAnonKey: 'sb_publishable_2sCeF_pYZTIV_RO0lFOzOQ_3J89t7NM',
 
+  // Tautan kontak/penawaran untuk paket kontrak khusus (mis. https://wa.me/... atau mailto:...).
+  // Kosong = tombol penawaran tidak ditampilkan; teks arahan tetap tampil.
+  contactUrl: '',
+
   // Pembacaan status Premium dari tabel subscriptions lama.
   // Belum diaktifkan sampai pemetaan dan pengujian kolom dikonfirmasi.
   legacy: Object.freeze({
