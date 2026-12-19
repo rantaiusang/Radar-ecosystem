@@ -385,3 +385,24 @@ table.t tr:last-child td{border-bottom:0}
   .pr-cmp:has(#pr-cmp-business:checked) :is(thead th,tbody td):nth-child(5),
   .pr-cmp:has(#pr-cmp-enterprise:checked) :is(thead th,tbody td):nth-child(6){display:flex!important}
 }
+
+/* ===== Dropdown navigasi modul (RadarNavMenu) ===== */
+.nm{position:relative;margin:0 0 16px;max-width:100%}
+.nm-trigger{display:inline-flex;align-items:center;gap:10px;min-width:240px;max-width:100%;min-height:44px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line2);background:var(--surface2);color:var(--text);cursor:pointer;text-align:left}
+.nm-trigger:hover,.nm.nm-open .nm-trigger{border-color:var(--cyan)}
+.nm-ico{flex:none;width:20px;height:20px;display:grid;place-items:center;color:var(--muted)}
+.nm-ico svg,.nm-chev svg,.nm-tick svg{width:100%;height:100%}
+.nm-trigger .nm-ico{color:var(--cyan)}
+.nm-cur{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm-chev{flex:none;width:18px;height:18px;color:var(--muted);transition:transform .18s ease}
+.nm.nm-open .nm-chev{transform:rotate(180deg)}
+.nm-menu{position:fixed;z-index:50;display:flex;flex-direction:column;gap:2px;padding:6px;overflow-y:auto;overscroll-behavior:contain;border-radius:var(--r);border:1px solid var(--line2);background:#10121c;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.nm-menu[hidden]{display:none}
+.nm-item{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border-radius:var(--r-sm);border:1px solid transparent;background:none;color:var(--muted);cursor:pointer;text-align:left}
+.nm-item:hover,.nm-item:focus-visible{background:var(--surface2);color:var(--text)}
+.nm-item[aria-current=page]{background:var(--surface2);border-color:var(--line2);color:var(--text);font-weight:600}
+.nm-item[aria-current=page] .nm-ico{color:var(--cyan)}
+.nm-lbl{flex:1;min-width:0}
+.nm-tick{flex:none;width:16px;height:16px;color:var(--cyan)}
+@media(max-width:760px){.nm-trigger{display:flex;width:100%;min-width:0}.nm-item{min-height:48px}}
+@media(prefers-reduced-motion:reduce){.nm-chev{transition:none}}
