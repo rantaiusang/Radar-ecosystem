@@ -477,7 +477,8 @@
             name: o.name,
             segment: o.segment,
             role: r.role_key,
-            is_master_admin: admin
+            is_master_admin: admin,
+            is_member: true   // dari org_members.status='active' milik user sendiri
           });
         });
 
@@ -496,7 +497,8 @@
               visible.data.forEach(o => {
                 if (!byId.has(o.id)) byId.set(o.id, {
                   id: o.id, name: o.name, segment: o.segment,
-                  role: 'owner', is_master_admin: true
+                  role: 'owner', is_master_admin: true,
+                  is_member: false   // hanya terlihat lewat hak Master Admin, BUKAN anggota; 'role' di atas hanya untuk tampilan lama
                 });
               });
             }
@@ -611,6 +613,8 @@
             : (admin ? 'owner' : 'employee'),
 
           is_master_admin: admin,
+          // Keanggotaan AKTIF yang sebenarnya (bukan role palsu untuk Master Admin). Dipakai gating tampilan Radar Sign.
+          is_member: members.some(x => x.user_id === u.id && x.status === 'active'),
           members,
           branches: ok(b) || [],
           departments: ok(d) || [],
@@ -990,6 +994,15 @@
           .createSignedUrl(filePath, 300));
 
         return result.signedUrl;
+      },
+
+      // Audit akses Master Admin ke Sign (usulan P4). Upaya terbaik: bila fungsi belum ada atau gagal,
+      // Sign tetap berjalan. Penegakan akses ada di database (policy RESTRICTIVE + trigger), bukan di sini.
+      async signEnter(orgId) {
+        try {
+          const r = await eco().rpc('sign_enter', { p_org: orgId });
+          return r && !r.error ? r.data : null;
+        } catch (e) { return null; }
       },
 
       /*
