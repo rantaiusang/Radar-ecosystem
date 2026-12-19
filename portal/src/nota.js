@@ -700,13 +700,21 @@ select conrelid::regclass as tabel, conname, pg_get_constraintdef(oid) from pg_c
       <p class="faint" style="font-size:.8rem">Semua pemeriksaan hanya SELECT dan pemanggilan uji RPC dengan parameter palsu (tidak menerbitkan nomor). Tidak ada data yang diubah.</p></div>`;
   }
 
+  /* Menu modul: dropdown bersama (RadarNavMenu). Cadangan tab lama dipakai hanya bila komponen bersama tidak termuat. */
+  const SUB_ICONS = { dash: 'dashboard', make: 'filePlus', history: 'clock', report: 'chart', settings: 'gear' };
+  function subMenu(subs) {
+    const NM = typeof window !== 'undefined' && window.RadarNavMenu;
+    if (NM) return NM.html({ id: 'nm-nota', label: 'Menu Radar Nota', items: subs.map(([k, l]) => ({ key: k, label: l, icon: SUB_ICONS[k], data: { n: 'sub', s: k }, active: S.sub === k })) });
+    return `<nav class="tabs nota-tabs" role="tablist" aria-label="Menu Radar Nota">${subs.map(([k, l]) => `<button role="tab" aria-selected="${S.sub === k}" data-n="sub" data-s="${k}">${l}</button>`).join('')}</nav>`;
+  }
+
   /** Dipanggil app.js. ctx: {orgId, orgName, mode, userId, premium(true|false|null), cloud, rerender, toast} */
   function view(ctx) {
     S.ctx = ctx; resetFor(ctx);
     const subs = [['dash', 'Dashboard'], ['make', 'Buat dokumen'], ['history', 'Riwayat'], ['report', 'Laporan'], ['settings', 'Pengaturan']];
     const body = { dash: dashView, make: makeView, history: historyView, report: reportView, settings: settingsView }[S.sub]();
     return `<div class="page-head"><div><h1>Radar Nota</h1><p>${esc(ctx.orgName)} · nota, invoice, kuitansi, tanda terima</p></div>${premiumBadge()}</div>
-      <nav class="tabs nota-tabs" role="tablist" aria-label="Menu Radar Nota">${subs.map(([k, l]) => `<button role="tab" aria-selected="${S.sub === k}" data-n="sub" data-s="${k}">${l}</button>`).join('')}</nav>${body}`;
+      ${subMenu(subs)}${body}`;
   }
 
   /* ---- penanganan event ---- */
