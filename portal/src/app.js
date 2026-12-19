@@ -52,11 +52,18 @@
      Master Admin melihat SELURUH katalog, tetapi status produk tetap dihormati:
      produk planned tetap planned (belum tersedia), beta tetap beta. Pelanggan biasa tetap mengikuti paket. */
   const isMasterAdmin = () => !!(st.user && st.user.isMasterAdmin);
-  // Sign mengikuti status produk (eco.products) dan hak paket organisasi, juga untuk Master Admin (tanpa override).
-  const ENTITLEMENT_ONLY = ['sign'];
+  // Sign: pengecualian paket untuk Master Admin HANYA di organisasi tempat ia anggota aktif (st.org.is_member dari org_members)
+  // dan hanya bila produk live/beta. Ini tampilan; server menegakkan aturan yang sama (policy RESTRICTIVE + trigger, migration 20261219000100).
+  const MEMBER_ONLY_EXCEPTION = ['sign'];
   const productState = key => {
     const p = E.getProduct(key);
-    if (isMasterAdmin() && p && !ENTITLEMENT_ONLY.includes(key)) return p.status === 'planned' ? 'planned' : 'available';
+    if (isMasterAdmin() && p && MEMBER_ONLY_EXCEPTION.includes(key)) {
+      const base = E.productState(st.ent, key);
+      if (base === 'available') return base;                         // hak paket/add-on normal
+      if (!(st.org && st.org.is_member === true)) return base;        // bukan anggota aktif: tetap mengikuti paket
+      return p.status === 'planned' ? 'planned' : (p.status === 'live' || p.status === 'beta') ? 'available' : base;
+    }
+    if (isMasterAdmin() && p) return p.status === 'planned' ? 'planned' : 'available';
     return E.productState(st.ent, key);
   };
   // Master Admin melewati batas fitur dan kuota paket (tampilan). Penegakan sebenarnya tetap di server (RLS).
@@ -263,7 +270,7 @@
     const offBadge = 'style="color:#a3aab8;border-color:#343844;background:#252832"';
     const status = active ? '<span class="badge live">Aktif</span>' : `<span class="badge off" ${offBadge}>Tidak aktif</span>`;
     let access = '';
-    if (isMasterAdmin()) access = active ? '<span class="badge vio">Akses Master Admin</span>' : '';
+    if (isMasterAdmin() && !(p.key === 'sign' && E.productState(st.ent, 'sign') === 'available')) access = active ? '<span class="badge vio">Akses Master Admin</span>' : '';
     else if (s === 'locked') access = `<span class="badge warn">${st.ent.unknown ? 'Paket belum terbaca' : 'Perlu paket ' + esc(planNameOf(E.minPlanFor({ product: p.key })))}</span>`;
     else if (active) access = '<span class="badge plan">Termasuk paket Anda</span>';
     let act;
@@ -372,7 +379,7 @@
 
   function signView() {
     // Master Admin lolos lewat productState (MASTER_OPEN). Pengguna biasa tetap mengikuti paket/status produk.
-    if (productState('sign') !== 'available') return `<div class="page-head"><div><span class="badge">RADAR SIGN</span><h1>Radar Sign</h1><p>Dokumen digital dan alur persetujuan.</p></div></div><section class="card stack"><h2>RADAR Sign belum tersedia</h2><p class="muted">${esc(productState('sign') === 'planned' ? 'Produk ini belum tersedia untuk organisasi ini.' : lockedReason('RADAR Sign'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
+    if (productState('sign') !== 'available') return `<div class="page-head"><div><span class="badge">RADAR SIGN</span><h1>Radar Sign</h1><p>Dokumen digital dan alur persetujuan.</p></div></div><section class="card stack"><h2>RADAR Sign belum tersedia</h2><p class="muted">${esc(productState('sign') === 'planned' ? 'Produk ini belum tersedia untuk organisasi ini.' : (isMasterAdmin() && !(st.org && st.org.is_member === true)) ? 'Akses uji Master Admin untuk RADAR Sign hanya berlaku di organisasi tempat Anda menjadi anggota aktif.' : lockedReason('RADAR Sign'))}</p><button class="btn primary" data-act="nav" data-page="billing">Lihat paket</button></section>`;
     if (!SG) return moduleUnavailable('RADAR Sign belum termuat', 'Muat ulang portal.');
     return `<div id="radar-sign-root"><section class="card">Memuat RADAR Sign…</section></div>`;
   }
