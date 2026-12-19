@@ -29,14 +29,15 @@
     { key: 'accounting', name: 'Radar Accounting', status: 'beta',    tagline: 'Pembukuan, jurnal, buku besar, laporan keuangan', sort_order: 1 },
     { key: 'expense',    name: 'Radar Expense',    status: 'beta',    tagline: 'Pengeluaran, anggaran, reimbursement, approval', sort_order: 2 },
     { key: 'pos',        name: 'Radar POS',        status: 'beta',    tagline: 'Kasir, struk, shift, pembayaran, dan integrasi stok Inventory', sort_order: 3 },
-    { key: 'inventory',  name: 'Radar Inventory',  status: 'beta',    tagline: 'Produk, stok, multi-gudang, transfer stok', sort_order: 4 },
-    { key: 'crm',        name: 'Radar CRM',        status: 'planned', tagline: 'Pelanggan, prospek, pipeline penjualan', sort_order: 5 },
-    { key: 'hr',         name: 'Radar HR',         status: 'planned', tagline: 'Karyawan, absensi, cuti, penggajian', sort_order: 6 },
-    { key: 'tax',        name: 'Radar Tax',        status: 'beta',    tagline: 'Rekap omzet, ringkasan pajak, data SPT', sort_order: 7 },
-    { key: 'sign',       name: 'Radar Sign',       status: 'beta',    tagline: 'Dokumen digital dan alur persetujuan', sort_order: 8 },
-    { key: 'erp',        name: 'Radar ERP',        status: 'planned', tagline: 'Procurement, multi-perusahaan, konsolidasi', sort_order: 9 }
+    { key: 'purchasing', name: 'Radar Purchasing', status: 'beta',    tagline: 'Pengadaan barang, permintaan pembelian, dan pengelolaan supplier.', sort_order: 4 },
+    { key: 'inventory',  name: 'Radar Inventory',  status: 'beta',    tagline: 'Produk, stok, multi-gudang, transfer stok', sort_order: 5 },
+    { key: 'crm',        name: 'Radar CRM',        status: 'planned', tagline: 'Pelanggan, prospek, pipeline penjualan', sort_order: 6 },
+    { key: 'hr',         name: 'Radar HR',         status: 'planned', tagline: 'Karyawan, absensi, cuti, penggajian', sort_order: 7 },
+    { key: 'tax',        name: 'Radar Tax',        status: 'beta',    tagline: 'Rekap omzet, ringkasan pajak, data SPT', sort_order: 8 },
+    { key: 'sign',       name: 'Radar Sign',       status: 'beta',    tagline: 'Dokumen digital dan alur persetujuan', sort_order: 9 },
+    { key: 'erp',        name: 'Radar ERP',        status: 'planned', tagline: 'Procurement, multi-perusahaan, konsolidasi', sort_order: 10 }
   ];
-  const M_PRO = ['nota', 'expense', 'accounting', 'pos', 'inventory', 'crm', 'tax'];
+  const M_PRO = ['nota', 'expense', 'accounting', 'pos', 'purchasing', 'inventory', 'crm', 'tax'];
   const DEMO_PLAN_ROWS = [
     { key: 'free', name: 'Free', price_monthly: 0, trial_days: 0, is_active: true,
       features: { max_users: 1, max_branches: 1, max_departments: 1, max_organizations: 1, max_transactions_monthly: 50, storage_gb: 1, retention_days: 30, modules: ['nota'] } },
