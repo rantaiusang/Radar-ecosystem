@@ -6,8 +6,8 @@
   // Radar Nota berjalan sebagai modul internal di portal ini.
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmtN = n => n === null ? 'Tanpa batas' : Number(n).toLocaleString('id-ID');
-  const fmtMB = n => n === null ? 'Tanpa batas' : (n >= 1024 ? (n / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' GB' : n + ' MB');
+  const fmtN = n => n === undefined ? 'Belum terbaca' : n === null ? 'Tanpa batas' : Number(n).toLocaleString('id-ID');
+  const fmtMB = n => n === undefined ? 'Belum terbaca' : n === null ? 'Tanpa batas' : (n >= 1024 ? (n / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' GB' : n + ' MB');
   const fmtDate = d => d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
   const initials = n => String(n || '?').split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
@@ -52,11 +52,11 @@
      Master Admin melihat SELURUH katalog, tetapi status produk tetap dihormati:
      produk planned tetap planned (belum tersedia), beta tetap beta. Pelanggan biasa tetap mengikuti paket. */
   const isMasterAdmin = () => !!(st.user && st.user.isMasterAdmin);
-  // Produk berstatus planned yang tetap dibuka untuk Master Admin (modulnya sudah ada).
-  const MASTER_OPEN = ['sign'];
+  // Sign mengikuti status produk (eco.products) dan hak paket organisasi, juga untuk Master Admin (tanpa override).
+  const ENTITLEMENT_ONLY = ['sign'];
   const productState = key => {
     const p = E.getProduct(key);
-    if (isMasterAdmin() && p) return p.status === 'planned' && !MASTER_OPEN.includes(key) ? 'planned' : 'available';
+    if (isMasterAdmin() && p && !ENTITLEMENT_ONLY.includes(key)) return p.status === 'planned' ? 'planned' : 'available';
     return E.productState(st.ent, key);
   };
   // Master Admin melewati batas fitur dan kuota paket (tampilan). Penegakan sebenarnya tetap di server (RLS).
@@ -82,9 +82,12 @@
     const sub = st.org.sub;
     if (!sub) return 'Belum dapat dibaca';
     if (st.ent.downgraded && (sub.status === 'active' || sub.status === 'trialing')) return 'Kedaluwarsa';
+    if (sub.status === 'trialing' && !st.ent.period_known) return 'Masa uji coba (tanggal akhir belum diketahui)';
     return STATUS_TEXT[sub.status] || sub.status || 'Belum dapat dibaca';
   }
-  const lockedReason = name => st.ent.unknown
+  const lockedReason = name => st.catalogError
+    ? 'Katalog paket gagal dimuat, sehingga akses ' + name + ' belum dibuka.'
+    : st.ent.unknown
     ? 'Status paket organisasi belum dapat dibaca, sehingga akses ' + name + ' belum dibuka.'
     : 'Modul ' + name + ' belum termasuk paket organisasi ini.';
   const usedUsers = () => st.org.members.length;
@@ -93,9 +96,18 @@
   /* ---------- data ---------- */
   // Organisasi, langganan, dan entitlement diganti sekaligus; tidak pernah setengah terisi.
   let loadSeq = 0;
+  // Katalog paket: mode mock memakai katalog demo; mode Supabase membaca eco.plans/eco.products dan TIDAK jatuh ke data demo bila gagal.
+  async function loadCatalog() {
+    if (E.catalogState().status === 'ready' && st.catalogLoadedFor === D.mode) return;
+    try { E.applyCatalog(await D.loadCatalog(), D.mode === 'mock' ? 'demo' : 'db'); st.catalogError = null; st.catalogLoadedFor = D.mode; }
+    catch (e) { E.setCatalogError(e); st.catalogError = (e && e.message) || String(e); st.catalogLoadedFor = null; }
+  }
+  const catalogNotice = () => st.catalogError ? `<div class="notice warn">Katalog paket gagal dimuat (${esc(st.catalogError)}). Harga dan hak akses berbayar tidak ditampilkan, dan pembelian dinonaktifkan sampai data resmi berhasil dibaca. <button class="link-btn" type="button" data-act="retry-org-load">Coba lagi</button></div>` : '';
+  const needPlanText = o => { const k = E.minPlanFor(o); return k ? 'mulai paket ' + planNameOf(k) : 'pada paket tertentu (belum ditentukan di katalog)'; };
   async function refresh() {
     const seq = ++loadSeq;
     try {
+      await loadCatalog();
       const orgs = await D.listOrgs();
       let org = null, ent = null, id = null;
       if (orgs.length) {
@@ -131,12 +143,14 @@
     const n = [], o = st.org, ent = st.ent;
     if (!o || !ent) return n;
     const sub = o.sub || {}, left = E.daysLeft(o.sub);
-    if (ent.unknown) n.push({ lvl: 'warn', t: 'Status paket belum terbaca', d: 'Data langganan organisasi tidak ditemukan atau paketnya tidak dikenali. Hubungi admin sebelum membeli ulang.' });
+    if (st.catalogError) n.push({ lvl: 'bad', t: 'Katalog paket gagal dimuat', d: 'Harga dan hak akses berbayar tidak ditampilkan sampai katalog resmi berhasil dibaca.' });
+    else if (ent.unknown) n.push({ lvl: 'warn', t: 'Status paket belum terbaca', d: 'Data langganan organisasi tidak ditemukan atau paketnya tidak dikenali. Hubungi admin sebelum membeli ulang.' });
     else if (ent.downgraded) n.push({ lvl: 'bad', t: 'Langganan tidak aktif', d: `Hak akses diturunkan ke paket Free karena langganan ${planNameOf(sub.plan_key)} berstatus ${statusText().toLowerCase()}.` });
-    else if (sub.status === 'past_due') n.push({ lvl: 'warn', t: 'Pembayaran tertunda', d: `Masa tenggang ${E.GRACE_DAYS} hari berjalan. Selesaikan pembayaran agar paket tidak turun ke Free.` });
+    else if (sub.status === 'past_due') n.push({ lvl: 'warn', t: 'Pembayaran tertunda', d: (sub.grace_period_end ? `Masa tenggang sampai ${fmtDate(sub.grace_period_end)}.` : ent.period_known ? `Masa tenggang ${E.GRACE_DAYS} hari berjalan.` : 'Tanggal masa tenggang belum diketahui.') + ' Selesaikan pembayaran agar paket tidak turun ke Free.' });
+    else if (sub.status === 'trialing' && !ent.period_known) n.push({ lvl: 'warn', t: 'Masa uji coba: tanggal akhir belum diketahui', d: 'Data langganan tidak memuat tanggal berakhir, sehingga sisa masa uji coba tidak dapat dihitung.' });
     else if (left !== null && left <= 14 && left >= 0) n.push({ lvl: 'warn', t: sub.status === 'trialing' ? 'Masa uji coba segera berakhir' : 'Langganan segera berakhir', d: `Berakhir ${left === 0 ? 'hari ini' : 'dalam ' + left + ' hari'} (${fmtDate(sub.current_period_end)}).` });
     const lim = planLimit('users');
-    if (lim !== null && usedUsers() / lim >= .8) n.push({ lvl: 'warn', t: usedUsers() >= lim ? 'Batas pengguna tercapai' : 'Batas pengguna hampir tercapai', d: `${usedUsers()} dari ${lim} pengguna terpakai.` });
+    if (typeof lim === 'number' && usedUsers() / lim >= .8) n.push({ lvl: 'warn', t: usedUsers() >= lim ? 'Batas pengguna tercapai' : 'Batas pengguna hampir tercapai', d: `${usedUsers()} dari ${lim} pengguna terpakai.` });
     const inv = o.members.filter(m => m.status === 'invited').length;
     if (inv) n.push({ lvl: 'info', t: `${inv} undangan belum diterima`, d: 'Anggota akan aktif setelah menerima undangan.' });
     return n;
@@ -279,6 +293,7 @@
     const meterHtml = meters.map(([l, u, lim, f]) => {
       // Produksi belum menghitung transaksi dan penyimpanan: jangan tampilkan angka 0 seolah hasil hitung.
       if (D.mode !== 'mock' && (l === 'Transaksi bulan ini' || l === 'Penyimpanan')) return `<div class="row between"><span>${l}</span><span class="muted">Belum dihitung</span></div>`;
+      if (lim === undefined) return `<div class="row between"><span>${l}</span><span class="badge warn">Belum terbaca</span></div>`;
       const pct = lim === null ? 8 : Math.min(100, Math.round(u / lim * 100));
       return `<div><div class="row between"><span>${l}</span><span class="muted mono">${f(u)} / ${lim === null ? '∞' : f(lim)}</span></div><div class="meter ${pct >= 85 ? 'hot' : ''}" role="img" aria-label="${l} ${pct}%"><i style="width:${pct}%"></i></div></div>`; }).join('');
     const onb = [['Buat organisasi', true], ['Undang anggota tim', o.members.length > 1], ['Pilih produk yang Anda minati', o.waitlist.length > 0]];
@@ -287,12 +302,13 @@
     const audit = (hasFeature('audit_log') && can('audit.read')) ? `<section class="card"><h2>Aktivitas terbaru</h2>${o.audit.length ? `<div class="stack" style="margin-top:10px">${o.audit.slice(0, 5).map(a => `<div class="row between" style="font-size:.88rem"><span>${esc(a.actor)} · <span class="mono">${esc(a.action)}</span></span><span class="faint">${fmtDate(a.at)}</span></div>`).join('')}</div>` : '<p class="muted" style="margin-top:8px">Belum ada aktivitas tercatat. Tambah anggota atau ubah role untuk melihatnya di sini.</p>'}</section>` : '';
     return `<div class="page-head"><div><h1>Halo, ${esc(st.user.name.split(' ')[0])}</h1><p>${esc(o.name)} <span class="badge vio">${E.SEGMENTS[o.segment]}</span> <span class="badge">Anda: ${esc(orgRoleLabel(o))}</span></p></div></div>
     <div class="stack" style="gap:14px">
-    ${ent.unknown ? '<div class="notice warn">Status paket organisasi belum dapat dibaca. Ini bukan berarti paket Anda Free. <a href="#billing">Lihat langganan</a></div>' : ''}
+    ${catalogNotice()}
+    ${ent.unknown && !st.catalogError ? '<div class="notice warn">Status paket organisasi belum dapat dibaca. Ini bukan berarti paket Anda Free. <a href="#billing">Lihat langganan</a></div>' : ''}
     ${ent.downgraded ? `<div class="notice warn">Langganan ${esc(planNameOf(sub.plan_key))} tidak aktif. Hak akses saat ini mengikuti paket Free. <a href="#billing">Lihat langganan</a></div>` : ''}
     ${onbHtml}
     <div class="grid g4">
       <div class="card kpi"><div class="label">Paket</div><div class="value gradtext">${esc(planLabel())}</div><div class="sub">Langganan: ${esc(statusText())}${premiumLine() ? '<br>' + esc(premiumLine()) : ''}</div></div>
-      <div class="card kpi"><div class="label">Masa aktif</div><div class="value">${!o.sub ? '—' : left === null ? '∞' : Math.max(left, 0) + ' hari'}</div><div class="sub">${!o.sub ? 'Belum dapat dibaca' : sub.current_period_end ? 'sampai ' + fmtDate(sub.current_period_end) : 'Tanpa tanggal berakhir'}</div></div>
+      <div class="card kpi"><div class="label">Masa aktif</div><div class="value">${!o.sub ? '—' : left === null ? (ent.period_known ? '∞' : 'Belum diketahui') : Math.max(left, 0) + ' hari'}</div><div class="sub">${!o.sub ? 'Belum dapat dibaca' : sub.current_period_end ? 'sampai ' + fmtDate(sub.current_period_end) : ent.period_known ? 'Tanpa tanggal berakhir' : 'Tanggal berakhir tidak ada di data langganan'}</div></div>
       <div class="card kpi"><div class="label">Produk siap pakai</div><div class="value">${avail}<span class="muted" style="font-size:1rem"> / ${E.PRODUCTS.length}</span></div><div class="sub">${mine.length - avail} dalam paket Anda sedang dikembangkan</div></div>
       <div class="card kpi"><div class="label">Anggota</div><div class="value">${usedUsers()}</div><div class="sub">batas ${isMasterAdmin() ? 'tanpa batas' : ent.unknown ? 'belum terbaca' : fmtN(ent.limits.users)}</div></div>
     </div>
@@ -371,6 +387,7 @@
     const list = E.PRODUCTS.filter(p => { const s = productState(p.key); if (f === 'all') return true; if (isMasterAdmin()) return f === 'mine' ? s === 'available' : s === 'planned'; return f === 'mine' ? s !== 'locked' : s === 'locked'; });
     const tabs = (isMasterAdmin() ? [['all', 'Semua'], ['mine', 'Siap dibuka'], ['locked', 'Belum tersedia']] : [['all', 'Semua'], ['mine', 'Di paket Anda'], ['locked', 'Perlu upgrade']]).map(([k, l]) => `<button role="tab" aria-selected="${f === k}" data-act="cat-filter" data-f="${k}">${l}</button>`).join('');
     return `<div class="page-head"><div><h1>Katalog produk</h1><p>Satu akun untuk seluruh ekosistem RADAR. Produk yang sudah termasuk paket dapat dibuka melalui Detail; produk di luar paket akan mengarahkan Anda ke pilihan langganan.</p></div></div>
+    ${catalogNotice()}
     <div class="tabs" role="tablist">${tabs}</div>
     ${list.length ? `<div class="grid g3">${list.map(p => productTile(p)).join('')}</div>` : `<div class="empty"><div class="picon">${icon('grid')}</div><h3>Tidak ada produk</h3><p>Ganti filter untuk melihat produk lain.</p></div>`}`;
   }
@@ -388,8 +405,8 @@
     else if (p.key === 'nota') body = `<p class="muted">Radar Nota tersedia sebagai modul internal Radar Business Ecosystem. Anda tetap berada di portal yang sama.</p>
       <button class="btn primary block" data-act="open-nota" style="margin-top:14px">Buka modul Radar Nota</button>
       <div class="notice info" style="margin-top:10px">Tahap awal menyediakan pembuatan dokumen dan pratinjau cetak. Penyimpanan cloud, riwayat, Premium, serta nomor dokumen resmi akan diaktifkan setelah integrasi aman dengan tabel Radar Nota lama selesai.</div>`;
-    else if (p.key === 'sign' && isMasterAdmin()) body = `<p class="muted">RADAR Sign untuk dokumen digital dan alur persetujuan. Dibuka melalui akses Master Admin.</p><button class="btn primary block" data-act="nav" data-page="sign" style="margin-top:14px">Buka RADAR Sign</button>`;
-    else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan (Tahap ${p.stage}) dan belum dapat dipakai.</p>`;
+    else if (p.key === 'sign' && s === 'available') body = `<p class="muted">RADAR Sign untuk dokumen digital dan alur persetujuan (status produk: ${esc(p.status)}).</p><button class="btn primary block" data-act="nav" data-page="sign" style="margin-top:14px">Buka RADAR Sign</button>`;
+    else body = `<p class="muted">${esc(p.tagline)}. Produk ini masih direncanakan dan belum dapat dipakai.</p>`;
     return `<div class="row"><span class="picon">${icon(key)}</span><div><h2>${esc(p.name)}</h2><span class="badge ${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'live' : 'off'}">${E.productState(st.ent, key) === 'available' && s !== 'planned' ? 'Aktif' : 'Tidak aktif'}</span></div><button class="btn ghost sm x" data-act="close" aria-label="Tutup">✕</button></div>
       <div style="margin-top:16px">${body}</div>
       <p class="muted" style="margin-top:14px;font-size:.88rem">Paket minimum: <strong>${esc(planNameOf(need))}</strong>. ${isMasterAdmin() ? (s === 'planned' ? 'Akses Master Admin tidak membuka produk yang belum tersedia.' : 'Dibuka melalui akses Master Admin; ' + (E.productState(st.ent, key) === 'locked' ? 'organisasi ini sendiri belum memilikinya.' : 'termasuk dalam paket organisasi ini.')) : s === 'locked' ? 'Organisasi ini belum memilikinya.' : 'Termasuk dalam paket organisasi ini.'}</p>`;
@@ -433,6 +450,7 @@
     if (isMasterAdmin()) return { known: true, limit: null, used, over: false };
     if (st.ent.unknown) return { known: false, limit: null, used, over: false };
     const limit = planLimit(key);
+    if (limit === undefined) return { known: false, limit: null, used, over: false };   // kuota tidak ada di katalog: bukan tanpa batas
     return { known: true, limit, used, over: limit !== null && used > limit };
   }
   function orgMeter(label, q) {
@@ -479,8 +497,7 @@
     return `<div class="stack" style="gap:14px">${notes}
       <div class="card org-plan"><div class="row between wrap"><div><div class="muted org-small">Paket organisasi</div><h2>${esc(planLabel())}</h2></div><span class="badge ${stCls}">${esc(statusText())}</span></div>
         <p class="muted org-small" style="margin-top:6px">Paket menentukan fasilitas dan kuota. Role menentukan hak akses.</p>
-        <div class="org-quotas">${orgMeter('Anggota', um)}${orgMeter('Cabang', br)}
-          <div class="org-quota"><div class="row between"><span>Departemen</span><span class="mono muted">${fmtN(o.departments.length)}</span></div><p class="faint org-small">Batas departemen per paket belum tersedia di sistem paket, sehingga hanya jumlahnya yang ditampilkan.</p></div></div>
+        <div class="org-quotas">${orgMeter('Anggota', um)}${orgMeter('Cabang', br)}${orgMeter('Departemen', orgQuota('departments', o.departments.length))}</div>
         <div class="row wrap" style="margin-top:14px"><a class="btn sm" href="#billing">Lihat paket</a></div></div>
       <div class="grid g3 org-cards">
         <section class="card"><h3>Tim</h3><div class="org-facts"><div><b>${fmtN(by('active'))}</b><span class="muted">aktif</span></div><div><b>${fmtN(by('invited'))}</b><span class="muted">diundang</span></div><div><b>${fmtN(owners)}</b><span class="muted">Owner aktif</span></div></div><div class="row wrap">${go('members', 'Lihat anggota')}</div></section>
@@ -547,7 +564,7 @@
     const q = orgQuota('branches', o.branches.length);
     const viewOnly = manage ? '' : '<div class="notice">Role Anda hanya dapat melihat struktur organisasi.</div>';
     if (!multi) {
-      return `<div class="stack" style="gap:14px">${viewOnly}<div class="empty"><div class="picon">${icon('org')}</div><h3>${ent.unknown ? 'Status paket belum terbaca' : 'Multi-cabang belum tersedia di paket ' + esc(planLabel())}</h3><p>${ent.unknown ? 'Fitur cabang belum dibuka karena status paket organisasi belum dapat dibaca.' : 'Fitur ini tersedia mulai paket ' + esc(E.getPlan(E.minPlanFor({ feature: 'multi_branch' })).name) + '.'}</p>${o.branches.length ? `<p class="faint org-small" style="margin-top:6px">${fmtN(o.branches.length)} cabang tercatat.</p>` : ''}<p style="margin-top:12px"><button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button></p></div></div>`;
+      return `<div class="stack" style="gap:14px">${viewOnly}<div class="empty"><div class="picon">${icon('org')}</div><h3>${ent.unknown ? 'Status paket belum terbaca' : 'Multi-cabang belum tersedia di paket ' + esc(planLabel())}</h3><p>${ent.unknown ? 'Fitur cabang belum dibuka karena status paket organisasi belum dapat dibaca.' : 'Fitur ini tersedia ' + esc(needPlanText({ feature: 'multi_branch' })) + '.'}</p>${o.branches.length ? `<p class="faint org-small" style="margin-top:6px">${fmtN(o.branches.length)} cabang tercatat.</p>` : ''}<p style="margin-top:12px"><button class="btn sm" data-act="nav" data-page="billing">Lihat paket</button></p></div></div>`;
     }
     const card = `<div class="card"><div class="row between"><h3>Cabang</h3><span class="mono muted">${!q.known ? 'Belum terbaca' : o.branches.length + ' / ' + (lim === null ? '∞' : lim)}</span></div>${orgList(o.branches, 'branch', manage) || '<p class="muted" style="margin-top:8px">Belum ada cabang.</p>'}
         ${manage ? `<form data-form="add-branch" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="br">Nama cabang</label><input id="br" class="input" placeholder="Nama cabang" ${full ? 'disabled' : ''}></div><button class="btn primary" ${full ? 'disabled' : ''}>Tambah</button></form>${full ? `<p class="faint" style="font-size:.8rem;margin-top:8px">Batas cabang tercapai.</p>` : ''}` : ''}${q.over ? '<p class="org-small org-warn" style="margin-top:8px">Jumlah cabang melebihi kuota paket saat ini. Tidak ada cabang yang dihapus.</p>' : ''}</div>`;
@@ -556,16 +573,17 @@
 
   function departmentsTab() {
     const o = st.org, manage = can('org.manage');
-    const card = `<div class="card"><div class="row between"><h3>Departemen</h3><span class="mono muted">${fmtN(o.departments.length)}</span></div>${orgList(o.departments, 'department', manage) || '<p class="muted" style="margin-top:8px">Belum ada departemen.</p>'}
-      ${manage ? `<form data-form="add-dept" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="dp">Nama departemen</label><input id="dp" class="input" placeholder="Nama departemen"></div><button class="btn primary">Tambah</button></form>` : ''}
-      <p class="faint org-small" style="margin-top:10px">Batas jumlah departemen per paket belum tersedia di sistem paket, jadi tidak ditampilkan atau ditegakkan di sini.</p></div>`;
+    const dq = orgQuota('departments', o.departments.length), dfull = dq.known && dq.limit !== null && o.departments.length >= dq.limit;
+    const card = `<div class="card"><div class="row between"><h3>Departemen</h3><span class="mono muted">${!dq.known ? 'Belum terbaca' : o.departments.length + ' / ' + (dq.limit === null ? '∞' : dq.limit)}</span></div>${orgList(o.departments, 'department', manage) || '<p class="muted" style="margin-top:8px">Belum ada departemen.</p>'}
+      ${manage ? `<form data-form="add-dept" class="row" style="margin-top:12px" novalidate><div class="field" style="flex:1"><label class="sr" for="dp">Nama departemen</label><input id="dp" class="input" placeholder="Nama departemen" ${dfull ? 'disabled' : ''}></div><button class="btn primary" ${dfull ? 'disabled' : ''}>Tambah</button></form>${dfull ? '<p class="faint" style="font-size:.8rem;margin-top:8px">Batas departemen paket ini tercapai.</p>' : ''}` : ''}
+      <p class="faint org-small" style="margin-top:10px">Batas departemen mengikuti paket. Saat ini batas hanya diterapkan pada tampilan; penegakan di server belum dilakukan.</p></div>`;
     return `<div class="stack" style="gap:14px">${manage ? '' : '<div class="notice">Role Anda hanya dapat melihat struktur organisasi.</div>'}<div class="grid g2">${card}${orgSoon('Pengelolaan departemen lanjutan', ['Ubah nama departemen', 'Tempatkan anggota ke departemen'])}</div></div>`;
   }
 
   function activityTab() {
     const o = st.org;
     if (!hasFeature('audit_log')) {
-      return `<div class="empty"><div class="picon">${icon('org')}</div><h3>${st.ent.unknown ? 'Status paket belum terbaca' : 'Aktivitas belum termasuk paket ' + esc(planLabel())}</h3><p>${st.ent.unknown ? 'Riwayat aktivitas belum dibuka karena status paket organisasi belum dapat dibaca.' : 'Riwayat aktivitas tersedia mulai paket ' + esc(E.getPlan(E.minPlanFor({ feature: 'audit_log' })).name) + '.'}</p></div>`;
+      return `<div class="empty"><div class="picon">${icon('org')}</div><h3>${st.ent.unknown ? 'Status paket belum terbaca' : 'Aktivitas belum termasuk paket ' + esc(planLabel())}</h3><p>${st.ent.unknown ? 'Riwayat aktivitas belum dibuka karena status paket organisasi belum dapat dibaca.' : 'Riwayat aktivitas tersedia ' + esc(needPlanText({ feature: 'audit_log' })) + '.'}</p></div>`;
     }
     if (!can('audit.read')) return '<div class="notice">Role Anda tidak memiliki izin untuk melihat aktivitas organisasi.</div>';
     const list = o.audit || [];
@@ -625,28 +643,41 @@
     const notes = demo
       ? `<div class="notice warn">Mode prototipe: perubahan paket di sini hanya simulasi lokal.</div><div class="notice bill-note">${premium}</div>`
       : `<div class="notice bill-note"><p>Status langganan hanya ditetapkan server setelah pembayaran terverifikasi. Pembelian paket dari portal belum tersedia.</p><p>${premium}</p></div>`;
-    const cards = E.PLANS.map(p => {
+    // Kartu paket dari katalog database. Hanya paket aktif yang ditawarkan; katalog gagal = tidak ada kartu dan tidak ada tombol beli.
+    const rp = n => 'Rp' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const contactUrl = (window.RADAR_CONFIG && window.RADAR_CONFIG.contactUrl) || '';
+    const lim = (v, unit) => v === undefined ? 'Belum terbaca' : v === null ? 'Tanpa batas ' + unit : fmtN(v) + ' ' + unit;
+    const cards = E.catalogState().status !== 'ready' ? '' : E.offeredPlans().map(p => {
       // Pembayar Premium Radar Nota tidak diberi tanda "Paket saat ini" pada kartu Free.
       const cur = p.key === ent.plan_key && !(p.key === 'free' && (o.legacy_premium === true || o.legacy_premium_status === 'unknown'));
-      const mods = p.products.map(k => `<span class="badge ${E.getProduct(k).status === 'live' ? 'live' : ''}">${esc(E.getProduct(k).name.replace('Radar ', ''))}</span>`).join('');
-      const feats = p.features.map(f => `<span class="badge">${esc(E.FEATURE_LABELS[f])}</span>`).join('');
+      const mods = p.products.map(k => { const pr = E.getProduct(k); return pr ? `<span class="badge ${pr.status === 'live' ? 'live' : ''}">${esc(pr.name.replace('Radar ', ''))}${pr.status === 'planned' ? ' (segera)' : ''}</span>` : ''; }).join('');
+      const feats = p.features.map(f => `<span class="badge">${esc(E.FEATURE_LABELS[f] || f)}</span>`).join('');
+      const price = p.custom_contract ? 'Harga sesuai kontrak' : p.price_monthly === null ? 'Harga belum tersedia' : p.price_monthly === 0 ? 'Rp0 / bulan' : rp(p.price_monthly) + ' / bulan';
+      const yearly = !p.custom_contract && p.price_monthly > 0 ? (p.price_yearly ? ' · ' + rp(p.price_yearly) + ' / tahun' : ' · harga tahunan belum tersedia') : '';
+      const trial = p.trial_days > 0 ? ` · uji coba ${p.trial_days} hari` : '';
+      const L = p.limits;
+      const limits = p.custom_contract ? '<li>Kuota sesuai kontrak</li>' : `<li>${lim(L.users, 'pengguna')}</li><li>${lim(L.branches, 'cabang')}</li><li>${lim(L.departments, 'departemen')}</li><li>${lim(L.organizations, 'organisasi')}</li><li>${lim(L.tx_per_month, 'transaksi/bulan')}</li><li>${L.storage_gb === undefined ? 'Belum terbaca' : L.storage_gb === null ? 'Tanpa batas penyimpanan' : fmtN(L.storage_gb) + ' GB penyimpanan'}</li><li>${L.retention_days === undefined ? 'Belum terbaca' : L.retention_days === null ? 'Retensi tanpa batas' : 'Retensi ' + fmtN(L.retention_days) + ' hari'}</li>`;
+      const cta = p.custom_contract
+        ? (contactUrl ? `<a class="btn sm block" href="${esc(contactUrl)}" rel="noopener">Minta penawaran</a>` : '<p class="faint" style="font-size:.8rem">Hubungi tim RADAR untuk penawaran kontrak.</p>')
+        : `<button class="btn sm block" data-act="plan-pick" data-plan="${p.key}" ${cur || !manage || !demo ? 'disabled' : ''} ${!manage ? 'title="Hanya Owner yang dapat mengubah langganan"' : ''}>${cur ? 'Sedang dipakai' : demo ? 'Pilih (simulasi)' : 'Pembelian belum tersedia'}</button>`;
       return `<article class="card plan-card ${cur ? 'glow' : ''}">
-        <header class="plan-head"><h3>${esc(p.name)}</h3>${cur ? '<span class="badge plan">Paket saat ini</span>' : ''}</header>
-        <p class="muted plan-price">Harga: belum ditetapkan</p>
-        <ul class="plan-limits"><li>${fmtN(p.max_users)} pengguna</li><li>${fmtN(p.max_branches)} cabang</li><li>${fmtN(p.max_tx_per_month)} transaksi/bulan</li><li>${fmtMB(p.storage_mb)} penyimpanan</li></ul>
+        <header class="plan-head"><h3>${esc(p.name)}</h3>${cur ? '<span class="badge plan">Paket saat ini</span>' : ''}${p.custom_contract ? '<span class="badge vio">Kontrak khusus</span>' : ''}</header>
+        <p class="muted plan-price">${esc(price + yearly + trial)}</p>
+        <ul class="plan-limits">${limits}</ul>
         ${mods ? `<div class="plan-chips">${mods}</div>` : ''}
         ${feats ? `<div class="plan-chips plan-feats">${feats}</div>` : ''}
-        <div class="plan-cta"><button class="btn sm block" data-act="plan-pick" data-plan="${p.key}" ${cur || !manage || !demo ? 'disabled' : ''} ${!manage ? 'title="Hanya Owner yang dapat mengubah langganan"' : ''}>${cur ? 'Sedang dipakai' : demo ? 'Pilih (simulasi)' : 'Pembelian belum tersedia'}</button></div></article>`;
+        <div class="plan-cta">${cta}</div></article>`;
     }).join('');
     return `<div class="page-head"><div><h1>Langganan</h1><p>${esc(o.name)}</p></div></div>
     <div class="stack" style="gap:14px">
       ${notes}
+      ${catalogNotice()}
       ${o.legacy_only ? '<div class="notice warn">Fondasi organisasi (schema <span class="mono">eco</span>) belum diaktifkan di Supabase, sehingga langganan terpusat belum tersedia. Yang tampil hanyalah status Premium Radar Nota yang dibaca (hanya-baca) dari tabel lama.</div>' : ''}
       <section class="card glow"><div class="row between wrap"><div><div class="muted" style="font-size:.8rem">Paket berlaku</div><div class="kpi"><div class="value gradtext">${esc(planLabel())}</div></div></div><span class="badge ${ent.unknown || ent.downgraded ? 'warn' : sub.status === 'active' ? 'live' : sub.status === 'trialing' ? 'plan' : 'bad'}">${esc(statusText())}</span></div>
-        <div class="bill-meta"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${o.sub ? fmtDate(sub.current_period_end) : '—'}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${!o.sub ? '—' : sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div class="bill-src"><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(sub.source || 'tidak ada data')}</div></div></div>
+        <div class="bill-meta"><div><div class="muted" style="font-size:.8rem">Berakhir</div><div>${o.sub ? (sub.current_period_end ? fmtDate(sub.current_period_end) : ent.period_known ? '—' : 'Belum diketahui') : '—'}${left !== null ? ` <span class="muted">(${left} hari)</span>` : ''}</div></div><div><div class="muted" style="font-size:.8rem">Siklus</div><div>${!o.sub ? '—' : sub.billing_cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}</div></div><div class="bill-src"><div class="muted" style="font-size:.8rem">Sumber status</div><div class="mono">${esc(sub.source || 'tidak ada data')}</div></div></div>
         ${ent.downgraded ? '<div class="notice warn" style="margin-top:12px">Langganan tidak aktif, sehingga hak akses mengikuti paket Free.</div>' : ''}
         ${o.addons.length ? `<div class="row wrap" style="margin-top:12px;gap:6px">${o.addons.map(a => `<span class="badge vio">${a.kind === 'extra_users' ? '+' + a.qty + ' pengguna' : a.kind === 'extra_branches' ? '+' + a.qty + ' cabang' : esc(a.product_key)}</span>`).join('')}</div>` : ''}</section>
-      <h2>Bandingkan paket</h2><div class="plan-grid">${cards}</div></div>`;
+      ${cards ? `<h2>Bandingkan paket</h2><div class="plan-grid">${cards}</div>` : ''}</div>`;
   }
 
   function createOrgForm() {
@@ -858,6 +889,7 @@
       $('#root').innerHTML = `<div class="login"><div class="box"><section class="card stack"><h2>Tidak dapat terhubung ke server</h2><p class="muted">Periksa koneksi internet atau pemblokir iklan, lalu muat ulang.</p><p class="faint" style="font-size:.82rem">${esc(window.__bootError || 'Konfigurasi Supabase tidak tersedia.')}</p><button class="btn primary" data-act="reload">Muat ulang</button></section></div></div>`;
       return;
     }
+    if (D.mode !== 'mock') E.setCatalogLoading();   // produksi: tidak ada katalog demo sebagai cadangan
     try { st.user = await D.getSession(); }
     catch (e) {
       $('#root').innerHTML = `<div class="login"><div class="box"><section class="card stack"><h2>Tidak dapat terhubung ke server</h2><p class="muted">Sesi Anda belum dapat diperiksa. Periksa koneksi lalu muat ulang.</p><p class="faint" style="font-size:.82rem">${esc(e && e.message || e)}</p><button class="btn primary" data-act="reload">Muat ulang</button></section></div></div>`;
