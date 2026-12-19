@@ -80,6 +80,8 @@
 
   root.RadarData = {
     mode: 'mock',
+    // Katalog demo berbentuk baris database (dipetakan oleh E.applyCatalog), hanya untuk mode mock.
+    async loadCatalog() { return clone(E.DEMO_CATALOG); },
     async getSession() { return db.signedIn ? clone(db.user) : null; },
     async signIn(email) {
       if (!/^\S+@\S+\.\S+$/.test(email || '')) throw new Error('invalid_email');
@@ -155,7 +157,8 @@
     // SIMULASI saja — di produksi diganti alur pembayaran + webhook server.
     async simulatePlanChange(orgId, planKey) {
       const o = org(orgId); need(o, 'billing.manage');
-      if (!E.getPlan(planKey)) throw new Error('invalid_plan');
+      const pl = E.getPlan(planKey);
+      if (!pl || !pl.is_active) throw new Error('invalid_plan');   // paket tidak ada / nonaktif tidak boleh dipilih
       o.sub = { plan_key: planKey, status: 'active', billing_cycle: o.sub.billing_cycle || 'monthly',
         current_period_end: planKey === 'free' ? null : iso(30 * day), source: 'native' };
       log(o, 'subscription.simulated', { plan: planKey }); save();
