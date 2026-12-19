@@ -24,13 +24,15 @@
    *  - Tanpa katalog (belum dimuat / gagal): PLANS dan PRODUCTS kosong. Tidak ada fallback ke data demo.
    * Aturan kuota: -1 = tanpa batas (null), 0 = tidak mendapat kuota, null/hilang/tak valid = TIDAK DIKETAHUI (undefined).
    * ==================================================================================== */
+  // Urutan katalog FINAL (alur operasional UMKM). Sumber urutan produksi = eco.products.sort_order;
+  // baris ini hanya cermin untuk mode demo/tes. Jangan ubah salah satu tanpa yang lain.
   const DEMO_PRODUCT_ROWS = [
-    { key: 'nota',       name: 'Radar Nota',       status: 'live',    tagline: 'Nota, invoice, kuitansi, dan riwayat transaksi', sort_order: 0 },
-    { key: 'accounting', name: 'Radar Accounting', status: 'beta',    tagline: 'Pembukuan, jurnal, buku besar, laporan keuangan', sort_order: 1 },
-    { key: 'expense',    name: 'Radar Expense',    status: 'beta',    tagline: 'Pengeluaran, anggaran, reimbursement, approval', sort_order: 2 },
-    { key: 'pos',        name: 'Radar POS',        status: 'beta',    tagline: 'Kasir, struk, shift, pembayaran, dan integrasi stok Inventory', sort_order: 3 },
-    { key: 'purchasing', name: 'Radar Purchasing', status: 'beta',    tagline: 'Pengadaan barang, permintaan pembelian, dan pengelolaan supplier.', sort_order: 4 },
-    { key: 'inventory',  name: 'Radar Inventory',  status: 'beta',    tagline: 'Produk, stok, multi-gudang, transfer stok', sort_order: 5 },
+    { key: 'purchasing', name: 'Radar Purchasing', status: 'live',    tagline: 'Pengadaan barang, permintaan pembelian, dan pengelolaan supplier.', sort_order: 0 },
+    { key: 'inventory',  name: 'Radar Inventory',  status: 'beta',    tagline: 'Produk, stok, multi-gudang, transfer stok', sort_order: 1 },
+    { key: 'pos',        name: 'Radar POS',        status: 'beta',    tagline: 'Kasir, struk, shift, pembayaran, dan integrasi stok Inventory', sort_order: 2 },
+    { key: 'nota',       name: 'Radar Nota',       status: 'live',    tagline: 'Nota, invoice, kuitansi, dan riwayat transaksi', sort_order: 3 },
+    { key: 'expense',    name: 'Radar Expense',    status: 'beta',    tagline: 'Pengeluaran, anggaran, reimbursement, approval', sort_order: 4 },
+    { key: 'accounting', name: 'Radar Accounting', status: 'beta',    tagline: 'Pembukuan, jurnal, buku besar, laporan keuangan', sort_order: 5 },
     { key: 'crm',        name: 'Radar CRM',        status: 'planned', tagline: 'Pelanggan, prospek, pipeline penjualan', sort_order: 6 },
     { key: 'hr',         name: 'Radar HR',         status: 'planned', tagline: 'Karyawan, absensi, cuti, penggajian', sort_order: 7 },
     { key: 'tax',        name: 'Radar Tax',        status: 'beta',    tagline: 'Rekap omzet, ringkasan pajak, data SPT', sort_order: 8 },
