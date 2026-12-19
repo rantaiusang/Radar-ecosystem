@@ -157,6 +157,15 @@
       </button>`;
   }
 
+  const NAV_ITEMS = [['dashboard', 'Ringkasan', '▦', 'dashboard'], ['accounts', 'Daftar Akun', '▤', 'list'], ['periods', 'Periode', '◷', 'calendar'],
+    ['journals', 'Jurnal Umum', '⇄', 'swap'], ['ledger', 'Buku Besar', '▥', 'book'], ['reports', 'Laporan Keuangan', '▧', 'chart']];
+  // Desktop: sidebar vertikal (tetap). HP: dropdown bersama (RadarNavMenu) menggantikan baris yang harus digeser.
+  function mobileMenu() {
+    const NM = typeof window !== 'undefined' && window.RadarNavMenu;
+    return NM ? NM.html({ id: 'nm-accounting', label: 'Menu RADAR Accounting', cls: 'ra-mobile-menu',
+      items: NAV_ITEMS.map(([k, l, , ic]) => ({ key: k, label: l, icon: ic, data: { page: k }, active: state.page === k })) }) : '';
+  }
+
   function shell(content) {
     return `
       <section class="radar-accounting">
@@ -192,6 +201,7 @@
             font:inherit;font-size:13px;margin:2px 0;
           }
           .ra-nav.active {background:#eaf2ff;color:#1756a5;font-weight:700}
+          .ra-sidebar .nm {display:none}
           .ra-content {min-width:0}
           .ra-grid {
             display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
@@ -250,11 +260,12 @@
           .ra-status.draft {background:#fff7e6;color:#946200}
           @media(max-width:760px) {
             .ra-layout {grid-template-columns:1fr}
-            .ra-sidebar {
-              display:flex;overflow-x:auto;gap:3px;
-              position:sticky;top:0;z-index:2;
-            }
-            .ra-nav {width:auto;white-space:nowrap}
+            .ra-sidebar .nm {display:block}
+            .ra-sidebar {padding:0;border:0;background:transparent}
+            .ra-sidebar .ra-nav {display:none}
+            .ra-sidebar:not(.has-menu) {display:flex;overflow-x:auto;gap:3px;padding:9px;border:1px solid var(--line,#e5ebf1);background:var(--surface,#fff)}
+            .ra-sidebar:not(.has-menu) .ra-nav {display:flex;width:auto;white-space:nowrap}
+            .ra-sidebar .nm {margin:0}
             .ra-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
             .ra-stat-value {font-size:17px}
           }
@@ -276,13 +287,9 @@
         ${state.success ? `<div class="ra-message ra-success">${esc(state.success)}</div>` : ''}
 
         <div class="ra-layout">
-          <aside class="ra-sidebar">
-            ${navItem('dashboard', 'Ringkasan', '▦')}
-            ${navItem('accounts', 'Daftar Akun', '▤')}
-            ${navItem('periods', 'Periode', '◷')}
-            ${navItem('journals', 'Jurnal Umum', '⇄')}
-            ${navItem('ledger', 'Buku Besar', '▥')}
-            ${navItem('reports', 'Laporan Keuangan', '▧')}
+          <aside class="ra-sidebar${mobileMenu() ? ' has-menu' : ''}">
+            ${mobileMenu()}
+            ${NAV_ITEMS.map(([k, l, g]) => navItem(k, l, g)).join('')}
           </aside>
           <main class="ra-content">${content}</main>
         </div>
