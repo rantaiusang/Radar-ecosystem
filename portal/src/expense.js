@@ -462,6 +462,7 @@
         .re-side{padding:9px;height:max-content}
         .re-nav{display:flex;align-items:center;gap:10px;width:100%;padding:11px;border:0;border-radius:9px;background:transparent;color:inherit;text-align:left;font:inherit;font-size:13px;cursor:pointer;margin:2px 0}
         .re-nav.active{background:#eaf2ff;color:#1756a5;font-weight:750}
+        .re-side .nm{display:none}
         .re-content{min-width:0}
         .re-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
         .re-card{padding:15px;min-width:0}
@@ -500,13 +501,26 @@
         .re-muted{font-size:11px;color:var(--muted,#64748b)}
         @media(max-width:760px){
           .re-layout{grid-template-columns:1fr}
-          .re-side{display:flex;overflow-x:auto;position:sticky;top:0;z-index:3;gap:3px}
-          .re-nav{width:auto;white-space:nowrap}
+          .re-side{padding:0;border:0;background:transparent}
+          .re-side .nm{display:block;margin:0}
+          .re-side .re-nav{display:none}
+          .re-side:not(.has-menu){display:flex;overflow-x:auto;gap:3px;padding:9px;border:1px solid var(--line,#e5ebf1);background:var(--surface,#fff)}
+          .re-side:not(.has-menu) .re-nav{display:flex;width:auto;white-space:nowrap}
           .re-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
           .re-value{font-size:17px}
         }
         @media(max-width:430px){.re-form{grid-template-columns:1fr}.re-field.full{grid-column:auto}}
       </style>`;
+  }
+
+  const NAV_ITEMS = [['dashboard', 'Dashboard', '▦', 'dashboard'], ['transactions', 'Pengeluaran', '▤', 'receipt'], ['approvals', 'Approval Center', '✓', 'check'],
+    ['categories', 'Kategori', '◇', 'tag'], ['budgets', 'Anggaran', '◫', 'wallet'], ['vendors', 'Vendor', '♙', 'store'], ['recurring', 'Pengeluaran Rutin', '◷', 'repeat'],
+    ['reports', 'Laporan', '▥', 'chart'], ['audit', 'Audit Logs', '◉', 'shield'], ['settings', 'Pengaturan', '⚙', 'gear']];
+  // Desktop: sidebar vertikal (tetap). HP: dropdown bersama (RadarNavMenu) menggantikan baris yang harus digeser.
+  function mobileMenu() {
+    const NM = typeof window !== 'undefined' && window.RadarNavMenu;
+    return NM ? NM.html({ id: 'nm-expense', label: 'Menu RADAR Expense', cls: 're-mobile-menu',
+      items: NAV_ITEMS.map(([k, l, , ic]) => ({ key: k, label: l, icon: ic, data: { page: k }, active: activePage === k })) }) : '';
   }
 
   function nav(key, label, icon) {
@@ -888,17 +902,9 @@
         ${notice ? `<div class="re-notice ${esc(notice.type)}">${esc(notice.message)}</div>` : ''}
 
         <div class="re-layout">
-          <aside class="re-side">
-            ${nav('dashboard', 'Dashboard', '▦')}
-            ${nav('transactions', 'Pengeluaran', '▤')}
-            ${nav('approvals', 'Approval Center', '✓')}
-            ${nav('categories', 'Kategori', '◇')}
-            ${nav('budgets', 'Anggaran', '◫')}
-            ${nav('vendors', 'Vendor', '♙')}
-            ${nav('recurring', 'Pengeluaran Rutin', '◷')}
-            ${nav('reports', 'Laporan', '▥')}
-            ${nav('audit', 'Audit Logs', '◉')}
-            ${nav('settings', 'Pengaturan', '⚙')}
+          <aside class="re-side${mobileMenu() ? ' has-menu' : ''}">
+            ${mobileMenu()}
+            ${NAV_ITEMS.map(([k, l, g]) => nav(k, l, g)).join('')}
           </aside>
           <main class="re-content">${content()}</main>
         </div>
