@@ -4,6 +4,8 @@
 // ditulis ke migration lanjutan 20261217000100 (hanya eco.products).
 // Pakai:  node tools/gen-seed.js          (tulis file)
 //         node tools/gen-seed.js --check  (gagal jika file di disk tidak sama dengan hasil generate)
+console.error('gen-seed.js DINONAKTIFKAN (Tahap 2): katalog paket produksi bersumber dari eco.plans (features JSONB) dan eco.products. Seed lama memakai kolom/tabel yang tidak ada di produksi.');
+process.exit(1);
 const fs = require('fs');
 const path = require('path');
 const E = require('../packages/entitlements');
