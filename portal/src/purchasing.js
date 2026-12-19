@@ -131,13 +131,17 @@
 
     /* ---------- tampilan ---------- */
     const tabs = [['dashboard', 'Ringkasan'], ['list', 'Pembelian'], ['new', 'Buat pembelian'], ['receipts', 'Penerimaan barang'], ['suppliers', 'Supplier'], ['reports', 'Laporan']];
+    const TAB_ICONS = { dashboard: 'dashboard', list: 'cart', new: 'plusCircle', receipts: 'inbox', suppliers: 'store', reports: 'chart' };
     function draw() {
       if (!alive) return;
       let body;
       if (S.loading && !S.d) body = '<section class="card">Memuat data Purchasing…</section>';
       else if (S.error && !S.d) body = `<section class="card stack"><div class="notice warn">${esc(S.error)}</div><div><button class="btn primary" data-pu="reload">Coba lagi</button></div></section>`;
       else body = ({ dashboard, list, new: newView, detail, receipts, receiptForm, suppliers, reports }[S.tab] || dashboard)();
-      const bar = `<div class="pu-tabs">${tabs.map(([k, l]) => `<button type="button" data-pu="tab" data-tab="${k}" class="${(S.tab === k || (S.tab === 'detail' && k === 'list') || (S.tab === 'receiptForm' && k === 'receipts')) ? 'active' : ''}">${l}</button>`).join('')}</div>`;
+      const isActive = k => S.tab === k || (S.tab === 'detail' && k === 'list') || (S.tab === 'receiptForm' && k === 'receipts');
+      const NM = typeof window !== 'undefined' && window.RadarNavMenu;
+      const bar = NM ? NM.html({ id: 'nm-purchasing', label: 'Menu RADAR Purchasing', items: tabs.map(([k, l]) => ({ key: k, label: l, icon: TAB_ICONS[k], data: { pu: 'tab', tab: k }, active: isActive(k) })) })
+        : `<div class="pu-tabs">${tabs.map(([k, l]) => `<button type="button" data-pu="tab" data-tab="${k}" class="${isActive(k) ? 'active' : ''}">${l}</button>`).join('')}</div>`;
       host.innerHTML = `<style>${CSS}</style>${bar}${S.error && S.d ? `<div class="notice warn" style="margin-bottom:12px">${esc(S.error)}</div>` : ''}${body}`;
     }
     const empty = t => `<div class="pu-empty">${esc(t)}</div>`;
