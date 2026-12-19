@@ -1,4 +1,4 @@
-`(function () {
+(function () {
   'use strict';
   const E = window.RadarEnt; let D = window.RadarData; const I = window.RadarInventory; const N = window.RadarNota; const T = window.RadarTax; const A = window.RadarAccounting; const X = window.RadarExpense; const P = window.RadarPOS; const SG = window.RadarSign; const PU = window.RadarPurchasing;
   let posInstance = null; let purInstance = null; let mountedModule = '';
@@ -233,7 +233,7 @@
     return `<div class="login"><div class="box">
       <div class="brand" style="margin-bottom:26px"><span class="logo"></span>RADAR BUSINESS ECOSYSTEM</div>
       <h1 style="font-size:2rem">One Ecosystem.<br><span class="gradtext">Every Business Operation.</span></h1>
-      <p class="hero-sub">Satu akun untuk Nota, Accounting, POS, Inventory, CRM, HR, Tax, dan ERP, dari UMKM sampai korporasi.</p>
+      <p class="hero-sub">Satu akun untuk Purchasing, Inventory, POS, Nota, Expense, Accounting, CRM, HR, Tax, dan ERP, dari UMKM sampai korporasi.</p>
       <form class="card stack" data-form="${mode}" novalidate>
         <h2>${title}</h2><p class="muted">${description}</p>
         ${mode === 'register' ? '<div class="field"><label for="full-name">Nama lengkap</label><input id="full-name" class="input" type="text" autocomplete="name" minlength="2" required></div>' : ''}
