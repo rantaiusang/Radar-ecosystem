@@ -12,6 +12,7 @@ const safe = code => code.replace(/<\/script/gi, '<\\/script');
 const MODULES = [
   ['entitlements', '../packages/entitlements/index.js'],
   ['config', 'src/config.js'],
+  ['navmenu', 'src/nav-menu.js'],
   ['adapter-supabase', 'src/adapter-supabase.js'],
   ['nota', 'src/nota.js'],
   ['accounting', 'src/accounting.js'],
