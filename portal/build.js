@@ -17,6 +17,7 @@ const MODULES = [
   ['accounting', 'src/accounting.js'],
   ['expense', 'src/expense.js'],
   ['inventory', 'src/inventory.js'],
+  ['purchasing', 'src/purchasing.js'],
   ['pos', 'src/pos.js'],
   ['tax', 'src/tax.js'],
   ['sign', 'src/sign.js'],
