@@ -1321,6 +1321,19 @@
         throw new Error('belum_diimplementasikan');
       },
 
+      // Katalog paket dan produk produksi: eco.plans dan eco.products (hanya-baca). Gagal baca = galat, TANPA fallback.
+      async loadCatalog() {
+        if (!(await ecoAvailable())) throw new Error('catalog_unavailable: schema eco belum tersedia');
+        const [p, pr] = await Promise.all([
+          eco().from('plans').select('key, name, price_monthly, trial_days, features, is_active'),
+          eco().from('products').select('*')
+        ]);
+        const plans = ok(p), products = ok(pr);
+        if (!Array.isArray(plans) || !plans.length) throw new Error('catalog_plans_empty');
+        if (!Array.isArray(products) || !products.length) throw new Error('catalog_products_empty');
+        return { plans, products };
+      },
+
       async simulatePlanChange() {
         throw new Error('dinonaktifkan_di_produksi');
       }
