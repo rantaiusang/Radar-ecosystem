@@ -6,7 +6,7 @@
   "scripts": {
     "seed": "node tools/gen-seed.js",
     "build": "node portal/build.js",
-    "test:js": "node --test tests/entitlements.test.js tests/adapter-supabase.test.js tests/nota.test.js tests/inventory.test.js tests/tahap1.test.js",
+    "test:js": "node --test tests/entitlements.test.js tests/catalog.test.js tests/pricing.test.js tests/adapter-supabase.test.js tests/nota.test.js tests/inventory.test.js",
     "test:tahap1": "node --test tests/tahap1.test.js && node portal/build.js && python3 tests/prod_smoke.py --tahap1",
     "test:sql": "bash supabase/tests/run.sh && bash supabase/tests/run_modules.sh",
     "test:ui": "node portal/build.js && python3 tests/ui_test.py",
