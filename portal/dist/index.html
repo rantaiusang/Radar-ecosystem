@@ -448,13 +448,15 @@ window.addEventListener('load', function () { setTimeout(window.__radarFallback,
    *  - Tanpa katalog (belum dimuat / gagal): PLANS dan PRODUCTS kosong. Tidak ada fallback ke data demo.
    * Aturan kuota: -1 = tanpa batas (null), 0 = tidak mendapat kuota, null/hilang/tak valid = TIDAK DIKETAHUI (undefined).
    * ==================================================================================== */
+  // Urutan katalog FINAL (alur operasional UMKM). Sumber urutan produksi = eco.products.sort_order;
+  // baris ini hanya cermin untuk mode demo/tes. Jangan ubah salah satu tanpa yang lain.
   const DEMO_PRODUCT_ROWS = [
-    { key: 'nota',       name: 'Radar Nota',       status: 'live',    tagline: 'Nota, invoice, kuitansi, dan riwayat transaksi', sort_order: 0 },
-    { key: 'accounting', name: 'Radar Accounting', status: 'beta',    tagline: 'Pembukuan, jurnal, buku besar, laporan keuangan', sort_order: 1 },
-    { key: 'expense',    name: 'Radar Expense',    status: 'beta',    tagline: 'Pengeluaran, anggaran, reimbursement, approval', sort_order: 2 },
-    { key: 'pos',        name: 'Radar POS',        status: 'beta',    tagline: 'Kasir, struk, shift, pembayaran, dan integrasi stok Inventory', sort_order: 3 },
-    { key: 'purchasing', name: 'Radar Purchasing', status: 'beta',    tagline: 'Pengadaan barang, permintaan pembelian, dan pengelolaan supplier.', sort_order: 4 },
-    { key: 'inventory',  name: 'Radar Inventory',  status: 'beta',    tagline: 'Produk, stok, multi-gudang, transfer stok', sort_order: 5 },
+    { key: 'purchasing', name: 'Radar Purchasing', status: 'live',    tagline: 'Pengadaan barang, permintaan pembelian, dan pengelolaan supplier.', sort_order: 0 },
+    { key: 'inventory',  name: 'Radar Inventory',  status: 'beta',    tagline: 'Produk, stok, multi-gudang, transfer stok', sort_order: 1 },
+    { key: 'pos',        name: 'Radar POS',        status: 'beta',    tagline: 'Kasir, struk, shift, pembayaran, dan integrasi stok Inventory', sort_order: 2 },
+    { key: 'nota',       name: 'Radar Nota',       status: 'live',    tagline: 'Nota, invoice, kuitansi, dan riwayat transaksi', sort_order: 3 },
+    { key: 'expense',    name: 'Radar Expense',    status: 'beta',    tagline: 'Pengeluaran, anggaran, reimbursement, approval', sort_order: 4 },
+    { key: 'accounting', name: 'Radar Accounting', status: 'beta',    tagline: 'Pembukuan, jurnal, buku besar, laporan keuangan', sort_order: 5 },
     { key: 'crm',        name: 'Radar CRM',        status: 'planned', tagline: 'Pelanggan, prospek, pipeline penjualan', sort_order: 6 },
     { key: 'hr',         name: 'Radar HR',         status: 'planned', tagline: 'Karyawan, absensi, cuti, penggajian', sort_order: 7 },
     { key: 'tax',        name: 'Radar Tax',        status: 'beta',    tagline: 'Rekap omzet, ringkasan pajak, data SPT', sort_order: 8 },
@@ -7038,7 +7040,7 @@ function mountRadarPOS({ root, supabase, orgId, onComplete = () => {} }) {
     return `<div class="login"><div class="box">
       <div class="brand" style="margin-bottom:26px"><span class="logo"></span>RADAR BUSINESS ECOSYSTEM</div>
       <h1 style="font-size:2rem">One Ecosystem.<br><span class="gradtext">Every Business Operation.</span></h1>
-      <p class="hero-sub">Satu akun untuk Nota, Accounting, POS, Inventory, CRM, HR, Tax, dan ERP, dari UMKM sampai korporasi.</p>
+      <p class="hero-sub">Satu akun untuk Purchasing, Inventory, POS, Nota, Expense, Accounting, CRM, HR, Tax, dan ERP, dari UMKM sampai korporasi.</p>
       <form class="card stack" data-form="${mode}" novalidate>
         <h2>${title}</h2><p class="muted">${description}</p>
         ${mode === 'register' ? '<div class="field"><label for="full-name">Nama lengkap</label><input id="full-name" class="input" type="text" autocomplete="name" minlength="2" required></div>' : ''}
